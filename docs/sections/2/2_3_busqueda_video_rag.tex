@@ -1,0 +1,87 @@
+\subsection{Búsqueda en dos etapas y sistemas \textit{Video-RAG}}
+\label{subsec:busqueda_video_rag}
+
+A medida que crece la duración de un archivo audiovisual, buscar en tiempo real choca con una barrera de rendimiento evidente. Analizar cada fragmento de decenas de horas de vídeo con un modelo de visión y lenguaje completo sería demasiado lento y costoso \cite{rethinking_long_video2026}. En el extremo opuesto, quedarse solo con una búsqueda rápida por vectores (\textit{\textbf{Bi-Encoder}}) tiene dos fallos conocidos: por un lado, le cuesta distinguir consultas donde importa el orden de los atributos (por ejemplo, «persona con chaqueta roja junto a furgoneta blanca» frente a los colores intercambiados); por otro, siempre devuelve los fragmentos más cercanos aunque lo que busca el usuario no exista en el vídeo \cite{learnopencv_qwen3}.
+
+\subsubsection{El paradigma en dos etapas (regla del 99\% / 1\%) y bases vectoriales}
+
+Para combinar velocidad y fiabilidad, la literatura actual aplica una arquitectura asimétrica en dos pasos conocida como la regla del 99\% / 1\% \cite{learnopencv_qwen3, qwen3_vl_emb2026}, representada en la Figura~\ref{fig:busqueda_dos_etapas}:
+
+\begin{enumerate}[leftmargin=*, itemsep=3pt]
+    \item \textbf{Primera etapa (filtrado rápido del 99\%):} los \textit{embeddings} de todos los fragmentos de vídeo se calculan por adelantado y se guardan en una base de datos vectorial. Estas bases organizan los vectores mediante grafos jerárquicos \textbf{HNSW}, una estructura de atajos por capas (similar a pasar de autopistas a calles locales) que localiza los candidatos más cercanos entre miles de fragmentos en cuestión de milisegundos \cite{malkov2020hnsw}.
+    \item \textbf{Segunda etapa (revisión en detalle del 1\%):} únicamente los pocos finalistas seleccionados en el primer paso pasan a un \textit{\textbf{Cross-Encoder}} o \textit{reranker} (como \textit{Qwen3-VL-Reranker}), o bien a un modelo multimodal ligero que actúa como verificador \cite{qwen3_vl_emb2026, eval_mrag2025}. Al revisar la consulta junto con los fotogramas y el audio real de unos pocos candidatos, el sistema reordena los resultados con mucho mayor criterio y elimina los falsos positivos antes de mostrarlos.
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=0.90\linewidth}
+\begin{tikzpicture}[
+    box/.style={rectangle, draw=black!75, fill=gray!8, thick, text width=2.9cm, minimum height=1.55cm, align=center, font=\scriptsize, rounded corners=3pt},
+    s1/.style={rectangle, draw=blue!75!black, fill=blue!7, thick, text width=3.1cm, minimum height=1.55cm, align=center, font=\scriptsize, rounded corners=3pt},
+    s2/.style={rectangle, draw=purple!75!black, fill=purple!7, thick, text width=3.2cm, minimum height=1.55cm, align=center, font=\scriptsize, rounded corners=3pt},
+    res/.style={rectangle, draw=green!60!black, fill=green!10, very thick, text width=2.8cm, minimum height=1.55cm, align=center, font=\scriptsize\bfseries, rounded corners=3pt},
+    arrow/.style={-stealth, very thick, draw=black!80}
+]
+\node[box] (corpus) at (0.0, 0) {\textbf{Archivo de vídeo}\\Cientos o miles de fragmentos indexados};
+\node[s1] (e1) at (4.1, 0) {\textbf{Etapa 1: \textit{Bi-Encoder}}\\Búsqueda HNSW en Qdrant.\\[2pt]\textbf{Descarta el 99\%}};
+\node[s2] (e2) at (8.4, 0) {\textbf{Etapa 2:}\\\textbf{\textit{Reranker} / VLM}\\Revisa solo el Top-$K$.\\[2pt]\textbf{Valida el 1\% final}};
+\node[res] (out) at (12.5, 0) {Resultados válidos\\Marcas temporales sin falsos positivos};
+
+\draw[arrow] (corpus) -- node[above=2pt, font=\tiny\bfseries] {100\%} (e1);
+\draw[arrow] (e1) -- node[above=2pt, font=\tiny\bfseries] {1\%} (e2);
+\draw[arrow] (e2) -- (out);
+\end{tikzpicture}
+\end{adjustbox}
+\caption[Arquitectura de búsqueda en dos etapas regla 99\% / 1\%]{Esquema en embudo de la búsqueda asimétrica para filtrar grandes colecciones de vídeo en milisegundos y refinar solo los finalistas.}
+\label{fig:busqueda_dos_etapas}
+\end{figure}
+
+Elegir la base de datos vectorial adecuada condiciona tanto la latencia de la primera etapa como la sencillez de despliegue. Frente a búsquedas lineales en memoria, motores especializados como \textbf{Qdrant}, \textbf{ChromaDB}, \textbf{Milvus} o \textbf{Pinecone} permiten combinar índices HNSW con filtros por metadatos (por ejemplo, restringir una consulta a un vídeo concreto). Frente a alternativas gestionadas en la nube como Pinecone, que exigen conexión continua y pago por uso, o arquitecturas distribuidas como Milvus, pensadas para clústeres de gran escala, Qdrant destaca en prototipos locales porque ofrece persistencia directa en disco sin levantar servidores externos y gestiona con rapidez colecciones aisladas por motor y dimensión MRL frente a soluciones integradas más sencillas como ChromaDB \cite{malkov2020hnsw, sentrysearch2026}.
+
+\subsubsection{Sistemas \textit{Video-RAG}, trabajos relacionados y aplicaciones}
+
+Las arquitecturas \textit{Video-RAG} combinan la recuperación densa con modelos capaces de localizar el instante exacto dentro de un vídeo (\textit{temporal grounding}), superando los antiguos resúmenes temáticos generales para señalar el segundo preciso donde sucede una acción o se explica un dato \cite{video_rag2024, mm_bizrag2026}. En el panorama reciente han aparecido propuestas complementarias que abordan este problema desde ángulos distintos:
+
+\begin{itemize}[leftmargin=*, itemsep=3pt]
+    \item \textbf{Video-RAG \cite{video_rag2024}:} combina la recuperación visual con señales textuales auxiliares extraídas de forma automática (como texto en pantalla, objetos detectados y transcripción) para responder preguntas sobre vídeos largos sin sobrecargar la ventana de contexto del modelo generador.
+    \item \textbf{CARVE:} parte de que los eventos no duran lo mismo en una grabación (un gesto dura un segundo y una demostración varios minutos), por lo que indexa el vídeo a múltiples escalas temporales para superar a los métodos de ventana única en \textit{Recall@5} y \textit{nDCG@5}.
+    \item \textbf{Multi-RAG \cite{multi_rag2025}:} plantea un sistema multimodal orientado a la comprensión adaptativa de vídeo en entornos con recursos limitados, integrando audio, fotogramas clave y texto en un flujo modular de bajo consumo.
+    \item \textbf{SentrySearch \cite{sentrysearch2026}:} implementa un buscador abierto apoyado en \textit{Gemini Embedding 2} o \textit{Qwen3-VL} y almacenamiento en ChromaDB, cortando el vídeo en bloques fijos de 30 segundos con 5 de solapamiento; su propia documentación señala como límite el corte de eventos entre fronteras fijas.
+\end{itemize}
+
+El Cuadro~\ref{tab:comparativa_arquitecturas_videorag} resume estas cuatro referencias junto con el enfoque adoptado en el presente trabajo.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\setlength{\tabcolsep}{4.5pt}
+\caption[Comparativa de arquitecturas recientes de Video-RAG]{Síntesis de propuestas recientes en recuperación multimodal de vídeo y su enfoque temporal.}
+\label{tab:comparativa_arquitecturas_videorag}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{2.45cm} >{\raggedright\arraybackslash}p{2.9cm} >{\raggedright\arraybackslash}p{2.75cm} >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Sistema} & \textbf{Segmentación temporal} & \textbf{Base / Verificación} & \textbf{Aporte o limitación principal} \\
+\midrule
+Video-RAG \cite{video_rag2024} & Ventanas alineadas con texto auxiliar & Índices multimodales + LLM & Buena comprensión larga; depende de varios extractores auxiliares. \\
+\addlinespace[3pt]
+CARVE & Multigranular en varias escalas & Recuperación cruzada & Capta eventos cortos y largos; multiplica el número de índices. \\
+\addlinespace[3pt]
+Multi-RAG \cite{multi_rag2025} & Adaptativa orientada a eficiencia & Flujo multimodal ligero & Diseñado para bajos recursos; enfocado en síntesis y respuesta. \\
+\addlinespace[3pt]
+SentrySearch \cite{sentrysearch2026} & Ventanas fijas de 30\,s (solape 5\,s) & ChromaDB + VLM visual opcional & Despliegue sencillo con deduplicación; deja el corte por escenas a futuro y carece de audio alineado. \\
+\addlinespace[3pt]
+Propuesta TFM & Adaptativa por SSIM con cota máxima & Qdrant (HNSW) + verificador bimodal & Combina fotogramas clave y voz, ahorra cerca del 90\,\% de imagen y filtra falsos positivos. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\FloatBarrier
+
+Más allá de su diseño técnico, esta capacidad de localización temporal exacta abre aplicaciones directas en cuatro ámbitos:
+
+\begin{itemize}[leftmargin=*, itemsep=1pt, topsep=2pt]
+    \item \textbf{Educación y formación:} localización directa del minuto donde un profesor resuelve un ejercicio o escribe una función concreta en clase.
+    \item \textbf{Archivos audiovisuales y medios:} búsqueda de planos de recurso (\textit{B-roll}), entrevistas o secuencias específicas en catálogos de televisión sin etiquetado manual previo.
+    \item \textbf{Seguridad y videovigilancia:} revisión ágil de horas de grabación para encontrar incidentes puntuales a partir de descripciones en lenguaje natural.
+    \item \textbf{Medicina y análisis clínico:} consulta rápida de tramos concretos en grabaciones quirúrgicas o pruebas diagnósticas para docencia y revisión.
+\end{itemize}

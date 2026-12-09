@@ -1,0 +1,64 @@
+\subsection{Diseño del caso de estudio y \textit{dataset} etiquetado}
+\label{subsec:caso_estudio_dataset}
+
+Evaluar un buscador de vídeo sobre un único tipo de grabación daría una visión incompleta, porque un tutorial hablado y un documental con imágenes de recurso se comportan de forma opuesta. Por ese motivo, el caso de estudio se apoya en dos vídeos de cuatro minutos de duración que suman 164 \textit{chunks} en total:
+
+\begin{itemize}
+    \item \textbf{Tutorial técnico con voz sincronizada:} una clase de Python de 242,5 segundos dividida en 82 fragmentos (con tope de 5 segundos por bloque para cortar las pantallas estáticas del editor de código), en la que el 98,8\% de los fragmentos contiene locución. Lo que explica el profesor coincide en el tiempo con el código y los rótulos que aparecen en pantalla.
+    \item \textbf{Documental de naturaleza con \textit{B-roll} desacoplado:} un vídeo sobre el reino animal de 243 segundos dividido también en 82 fragmentos (con tope de 8 segundos), todos ellos con narración continua. En este formato la voz describe conceptos generales de biología mientras en pantalla pasan planos de animales concretos que casi nunca se nombran en ese segundo.
+\end{itemize}
+
+La Figura~\ref{fig:muestra_videos_corpus} muestra cuatro fotogramas reales extraídos por el sistema para ilustrar el contraste visual entre ambos dominios.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[b]{0.30\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/reales/corpus_python_ponente.jpg}
+\caption{\footnotesize Tutorial Python: explicación con rótulo en pantalla}
+\end{subfigure}
+\hspace{0.03\linewidth}
+\begin{subfigure}[b]{0.30\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/reales/corpus_python_terminal.jpg}
+\caption{\footnotesize Tutorial Python: código y salida en la terminal}
+\end{subfigure}
+
+\vspace{0.5em}
+
+\begin{subfigure}[b]{0.30\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/reales/corpus_animals_halcon.jpg}
+\caption{\footnotesize Documental: plano de ave rapaz con texto genérico}
+\end{subfigure}
+\hspace{0.03\linewidth}
+\begin{subfigure}[b]{0.30\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/reales/corpus_animals_ciervos.jpg}
+\caption{\footnotesize Documental: manada de ciervos en la nieve}
+\end{subfigure}
+
+\caption[Fotogramas reales de los dos vídeos del caso de estudio]{Ejemplos reales de fotogramas clave capturados en el tutorial de programación y en el documental de animales.}
+\label{fig:muestra_videos_corpus}
+\end{figure}
+
+Sobre estos 164 fragmentos se construyó un \textit{dataset} etiquetado (\textit{ground truth}) de 138 consultas repartidas en tres grupos de dificultad creciente, tal como resume el Cuadro~\ref{tab:resumen_dataset}.
+
+\begin{table}[htbp]
+\centering
+\small
+\setlength{\tabcolsep}{6pt}
+\caption[Composición del conjunto de consultas etiquetadas por tipo]{Distribución de las 138 consultas del \textit{ground truth} entre los dos vídeos evaluados.}
+\label{tab:resumen_dataset}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{3.9cm} c c >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Tipo de consulta} & \textbf{Python} & \textbf{Animales} & \textbf{Ejemplos concretos del banco de pruebas} \\
+\midrule
+Literales de evento único (102) & 56 & 46 & «Símbolo de llaves tachado con cruz roja» / «León macho descansando tumbado». \\
+Generales multi-objetivo (20) & 10 (48 int.) & 10 (58 int.) & «Estructuras de datos» / «Felinos» o «Reptiles» (106 intervalos válidos en total). \\
+Negativas de control (16) & 8 & 8 & «Definición de clases en Python» / «Tiburón blanco atacando en el océano». \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Las consultas literales buscan un instante único del vídeo, mientras que las multi-objetivo agrupan escenas dispersas bajo una misma categoría y las negativas comprueban si el sistema inventa resultados cuando el concepto no aparece en el metraje. El \textit{benchmark} cuantitativo de 138 consultas utiliza entradas de texto para comparar de forma homogénea los tres motores, mientras que las búsquedas combinadas con imágenes de referencia, ficheros \texttt{.txt} y grabación de voz se validaron de forma cualitativa directamente sobre la interfaz web. Para medir el rendimiento sin recurrir a formulaciones complejas (cuya definición figura en el Glosario), se utilizan cuatro indicadores sencillos: \textit{Recall@K} mide el porcentaje de búsquedas en las que el momento correcto entra entre los primeros $K$ resultados; \textit{MRR} premia que ese acierto aparezca lo más arriba posible; \textit{Interval Recall} junto con la precisión miden cuántos intervalos válidos se recuperan y qué parte de lo devuelto es correcto en búsquedas multi-objetivo; y la tasa de rechazo mide cuántos falsos positivos frena el verificador en las consultas negativas.

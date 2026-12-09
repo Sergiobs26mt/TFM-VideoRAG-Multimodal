@@ -1,0 +1,15 @@
+\subsection{Limitaciones y trabajo futuro}
+\label{subsec:limitaciones_futuro}
+
+Pese a los buenos resultados, el prototipo actual presenta cuatro limitaciones claras antes de un despliegue en producción. En primer lugar, aunque la indexación y la búsqueda inicial funcionan al 100\,\% en local con \textit{Qwen3-VL-2B} o \textit{EmbeddingGemma 2} (Subsección~\ref{subsec:comparativa_backends_locales}), el verificador bimodal de segunda etapa sigue dependiendo de una API en la nube, lo que impide garantizar privacidad total de principio a fin sin conexión. En segundo lugar, la transcripción local con \textit{Whisper} (\textit{base}) es rápida en portátil, pero comete errores puntuales con acrónimos técnicos, nombres de código o anglicismos rápidos, restando apoyo cuando la consulta busca exactamente ese término hablado.
+
+En tercer lugar, la segmentación adaptativa por similitud estructural funciona con gran precisión en cortes directos o cambios de diapositiva, pero tiende a alargar fragmentos hasta el tope máximo ante fundidos lentos o movimiento continuo de cámara. Por último, el \textit{dataset} de validación (dos vídeos que suman ocho minutos, 164 fragmentos y 138 consultas) sirve para estudios de ablación controlados, pero no basta por sí solo para extrapolar el comportamiento a archivos de decenas de horas con ruido intenso o varios hablantes.
+
+A partir de estas restricciones, se abren cuatro líneas concretas de trabajo futuro:
+
+\begin{itemize}[leftmargin=*, itemsep=2pt, topsep=3pt]
+    \item \textbf{Verificador bimodal 100\,\% local:} sustituir la llamada remota de segunda etapa por un \textit{reranker} visión-lenguaje de pesos abiertos ejecutado en el propio equipo del usuario, cerrando un flujo desconectado de principio a fin.
+    \item \textbf{Indexación incremental en \textit{streaming}:} procesar emisiones en directo o flujos continuos por ventanas deslizantes conforme llegan fotogramas y audio, sin esperar al fichero completo.
+    \item \textbf{Validación en \textit{benchmarks} públicos largos:} evaluar el sistema sobre colecciones estándar de varias horas (como \textit{Video-MME} o \textit{LongVideoBench}) con ruido real y consultas multilingües.
+    \item \textbf{Cuantización vectorial sobre \textit{MRL}:} combinar el recorte dimensional con cuantización escalar o binaria en \textit{Qdrant} para reducir aún más la memoria en bibliotecas de miles de horas.
+\end{itemize}

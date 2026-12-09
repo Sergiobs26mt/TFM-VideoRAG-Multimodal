@@ -1,6 +1,6 @@
 # Informe de Evaluación Empírica: Backends Locales (`Qwen3-VL-Embedding-2B` y `EmbeddingGemma 2`) frente a `Gemini Embedding 2` (Cloud API)
 
-- **Fecha de ejecución:** 13 de noviembre de 2026
+- **Fecha de ejecución:** 13 de diciembre de 2026
 - **Rama Git:** `v3-local-embedding-backends`
 - **Plataforma de hardware:** MacBook Air Apple Silicon M3 (16 GB de memoria unificada, macOS ARM64)
 - **Entorno de software:** Python 3.13.12 (`env_tfm`), `sentence-transformers` 6.3.0, `transformers` 5.22.2, `torch` 2.14.1 (`mps` en `bfloat16`), `openai-whisper` (`base`), Qdrant local embebido (`./data/vector_db`)

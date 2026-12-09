@@ -1,0 +1,102 @@
+\subsection{Impacto del audio y del verificador bimodal}
+\label{subsec:impacto_audio_verificador}
+
+Al evaluar las 102 consultas literales completas con \textit{Gemini Embedding 2} en su dimensión nativa (3.072), los dos dominios confirman un comportamiento complementario muy claro. La Figura~\ref{fig:impacto_audio_etapa2} muestra cómo evoluciona el porcentaje de aciertos en primera posición al pasar del análisis puramente visual a la fusión temprana con audio y, por último, a la verificación bimodal de segunda etapa, mientras que el Cuadro~\ref{tab:ablacion_visual_vs_audio_consolidado} recoge las métricas principales de ambas configuraciones.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\linewidth}
+\begin{tikzpicture}
+% Eje X y Y
+\draw[-stealth, thick, black!70] (0,0) -- (11.2,0);
+\draw[-stealth, thick, black!70] (0,0) -- (0,4.2) node[above=2pt, font=\scriptsize\bfseries] {\textit{Recall@1} (\%)};
+
+% Rejilla 50% a 100% -> (v - 50) * 0.075 cm
+\foreach \y/\lab in {0.0/50\%, 0.75/60\%, 1.50/70\%, 2.25/80\%, 3.00/90\%, 3.75/100\%} {
+    \draw[gray!25, thin] (0,\y) -- (10.8,\y);
+    \node[left=2pt, font=\tiny] at (0,\y) {\lab};
+}
+
+% Grupo 1: python_tutorial.mp4 (x ~ 2.7): 67.9% (1.343), 85.7% (2.678), 89.3% (2.948)
+\fill[gray!65]           (1.0,0) rectangle (1.9,1.343);
+\fill[blue!75!black]     (2.1,0) rectangle (3.0,2.678);
+\fill[green!60!black]    (3.2,0) rectangle (4.1,2.948);
+\node[above=2pt, font=\scriptsize\bfseries, gray!70!black]  at (1.45,1.343) {67,9\%};
+\node[above=2pt, font=\scriptsize\bfseries, blue!75!black]  at (2.55,2.678) {85,7\%};
+\node[above=2pt, font=\scriptsize\bfseries, green!55!black] at (3.65,2.948) {89,3\%};
+\node[below=4pt, font=\scriptsize\bfseries] at (2.55,0) {Tutorial Python (56 consultas)};
+
+% Grupo 2: animals.mp4 (x ~ 8.1): 80.4% (2.280), 71.7% (1.628), 93.5% (3.263)
+\fill[gray!65]           (6.4,0) rectangle (7.3,2.280);
+\fill[blue!75!black]     (7.5,0) rectangle (8.4,1.628);
+\fill[green!60!black]    (8.6,0) rectangle (9.5,3.263);
+\node[above=2pt, font=\scriptsize\bfseries, gray!70!black]  at (6.85,2.280) {80,4\%};
+\node[above=2pt, font=\scriptsize\bfseries, blue!75!black]  at (7.95,1.628) {71,7\%};
+\node[above=2pt, font=\scriptsize\bfseries, green!55!black] at (9.05,3.263) {93,5\%};
+\node[below=4pt, font=\scriptsize\bfseries] at (7.95,0) {Documental animales (46 consultas)};
+
+% Leyenda abajo
+\begin{scope}[yshift=-1.0cm, xshift=0.55cm]
+\fill[gray!65]        (0.0,0) rectangle (0.35,0.22);
+\node[right=3pt, font=\scriptsize] at (0.35,0.11) {Solo visual (Etapa 1)};
+\fill[blue!75!black]  (3.25,0) rectangle (3.60,0.22);
+\node[right=3pt, font=\scriptsize] at (3.60,0.11) {Audio + visual (Etapa 1)};
+\fill[green!60!black] (6.80,0) rectangle (7.15,0.22);
+\node[right=3pt, font=\scriptsize] at (7.15,0.11) {Audio + visual + Etapa 2};
+\end{scope}
+\end{tikzpicture}
+\end{adjustbox}
+\caption[Evolución del Recall@1 al sumar audio y verificación bimodal]{Porcentaje de aciertos en primera posición en ambos vídeos según se añaden el audio alineado y el verificador bimodal.}
+\label{fig:impacto_audio_etapa2}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4.5pt}
+\caption[Resultados de solo visual frente a fusión bimodal en ambos vídeos]{Comparativa de precisión en consultas literales entre la configuración solo visual y la bimodal completa.}
+\label{tab:ablacion_visual_vs_audio_consolidado}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}X lccc ccc}
+\toprule
+\multirow{2}{*}{\textbf{Vídeo evaluado}} & \multirow{2}{*}{\textbf{Etapa}} & \multicolumn{3}{c}{\textbf{Solo visual}} & \multicolumn{3}{c}{\textbf{Audio + visual (bimodal)}} \\
+\cmidrule(lr){3-5} \cmidrule(lr){6-8}
+ & & \textbf{\textit{R@1}} & \textbf{\textit{R@5}} & \textbf{MRR} & \textbf{\textit{R@1}} & \textbf{\textit{R@5}} & \textbf{MRR} \\
+\midrule
+Tutorial Python (56) & Etapa 1 & 67,9\% & 91,1\% & 0,779 & \textbf{85,7\%} & \textbf{94,6\%} & \textbf{0,897} \\
+Tutorial Python (56) & Etapa 2 & 80,4\% & 89,3\% & 0,848 & \textbf{89,3\%} & \textbf{92,9\%} & \textbf{0,911} \\
+\midrule
+Documental animales (46) & Etapa 1 & \textbf{80,4\%} & 97,8\% & \textbf{0,891} & 71,7\% & \textbf{100,0\%} & 0,834 \\
+Documental animales (46) & Etapa 2 & 89,1\% & 93,5\% & 0,913 & \textbf{93,5\%} & \textbf{97,8\%} & \textbf{0,951} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+En el tutorial de programación, donde imagen y discurso van de la mano, añadir la transcripción de Whisper dispara el acierto en primera posición nada menos que 17,8 puntos porcentuales ya en la primera etapa (una mejora estadísticamente significativa según la prueba de McNemar, $p = 0,0020$) y culmina en el 89,3\% tras el verificador. En el documental de animales, la narración en off desvía parte de los primeros puestos en Etapa 1, pero consigue meter el 100\% de los planos buscados dentro de los cinco primeros candidatos; a partir de ahí, el verificador de Etapa 2 corrige el orden al ver los fotogramas y remonta hasta el 93,5\% de \textit{Recall@1} ($p = 0,0018$ en el conjunto de las 102 consultas al pasar de Etapa 1 a Etapa 2).
+
+\subsubsection{Consultas multi-objetivo y rechazo de falsos positivos}
+
+El aporte de la segunda etapa se aprecia aún más en las 20 consultas generales multi-objetivo (106 intervalos válidos en todo el banco de pruebas). Como resume el Cuadro~\ref{tab:resultados_multi_objetivo}, la primera etapa recupera bastantes candidatos cercanos con una precisión media en torno a la mitad, mientras que \textit{Gemini 3.5 Flash Lite} filtra ese ruido, casi duplica la precisión en ambos vídeos y mantiene el mismo rendimiento al comprimir los vectores a 768 dimensiones.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.20}
+\setlength{\tabcolsep}{4.5pt}
+\caption[Resultados en consultas multi-objetivo por vídeo y dimensión]{Cobertura de intervalos, precisión media y acierto en primera posición sobre las 20 consultas multi-objetivo (top 10).}
+\label{tab:resultados_multi_objetivo}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}X c cc cc c}
+\toprule
+\multirow{2}{*}{\textbf{Vídeo evaluado}} & \multirow{2}{*}{\textbf{Dim.}} & \multicolumn{2}{c}{\textbf{\textit{Interval Recall}}} & \multicolumn{2}{c}{\textbf{Precisión}} & \textbf{\textit{Hit@1}} \\
+\cmidrule(lr){3-4} \cmidrule(lr){5-6} \cmidrule(lr){7-7}
+ & & \textbf{E1} & \textbf{E2} & \textbf{E1} & \textbf{E2} & \textbf{E2} \\
+\midrule
+Tutorial Python (10) & 3.072d & 85,4\% & 82,1\% & 45,0\% & 78,7\% & 90,0\% \\
+Tutorial Python (10) & 768d & \textbf{87,2\%} & \textbf{83,9\%} & 46,0\% & \textbf{80,1\%} & 90,0\% \\
+\midrule
+Documental animales (10) & 3.072d & 74,9\% & 71,6\% & 50,0\% & \textbf{96,6\%} & \textbf{100,0\%} \\
+Documental animales (10) & 768d & 74,9\% & 71,6\% & 50,0\% & \textbf{96,6\%} & \textbf{100,0\%} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Por último, en las 16 consultas negativas de control (8 por vídeo sobre conceptos ausentes, evaluadas en las tres dimensiones MRL hasta sumar 240 candidatos revisados), la primera etapa devuelve siempre los vecinos más próximos por geometría vectorial. El verificador de segunda etapa identifica que ni las imágenes ni la voz guardan relación con lo pedido y rechaza el 100\% de los falsos positivos (0 de 240 admitidos), evitando que el sistema invente respuestas cuando la escena no existe.

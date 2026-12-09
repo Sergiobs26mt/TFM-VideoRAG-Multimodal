@@ -1,0 +1,38 @@
+\phantomsection
+\section*{Glosario de Términos y Acrónimos}
+\markright{Glosario de Términos y Acrónimos}
+\addcontentsline{toc}{section}{Glosario de Términos y Acrónimos}
+
+\begin{description}
+    \item[ASR (Automatic Speech Recognition):] Tecnología que transcribe automáticamente la voz de una pista de audio a texto escrito con marcas temporales.
+    \item[Benchmark:] Conjunto de pruebas estandarizado que se utiliza para medir y comparar el rendimiento de distintos modelos o sistemas.
+    \item[Bi-Encoder:] Arquitectura que genera por separado el vector de cada fragmento de vídeo y el de la consulta para compararlos después en milisegundos.
+    \item[B-roll:] Material visual complementario (por ejemplo, planos de animales en un documental) que se muestra en pantalla mientras el narrador habla de un tema general.
+    \item[Chunk / Chunking:] Fragmento temporal en el que se divide un vídeo para poder procesarlo y buscar dentro de él.
+    \item[Cross-Encoder:] Arquitectura que procesa juntos la consulta y un fragmento candidato para evaluar su relación en detalle; es más precisa pero mucho más lenta que un \textit{Bi-Encoder}.
+    \item[Dataset:] Conjunto organizado de datos (en este trabajo, los vídeos y las consultas de prueba) empleado para evaluar el sistema.
+    \item[Embedding:] Representación numérica (vector) que captura el significado de un texto, una imagen, un audio o un fragmento de vídeo para poder compararlos matemáticamente.
+    \item[Entropía visual:] Medida de la cantidad de detalle e información visual de un fotograma, utilizada para descartar imágenes borrosas o casi vacías al elegir fotogramas clave.
+    \item[Fusión temprana (Early fusion):] Estrategia que combina los fotogramas y el texto transcrito en una sola entrada antes de generar el \textit{embedding}, en lugar de crear vectores separados para cada modalidad.
+    \item[Ground truth:] Conjunto de respuestas correctas etiquetadas manualmente que sirve como referencia para comprobar si el sistema acierta.
+    \item[HNSW:] Algoritmo de indexación basado en grafos que utilizan las bases de datos vectoriales (como Qdrant) para encontrar vectores similares en milisegundos.
+    \item[Interval Recall:] Proporción de intervalos temporales esperados que el sistema logra recuperar en una consulta general de múltiples objetivos.
+    \item[Modality Gap:] Tendencia de los modelos multimodales a situar los vectores de texto y los de imagen o vídeo en zonas algo separadas, provocando similitudes más bajas en búsquedas cruzadas.
+    \item[MRL (Matryoshka Representation Learning):] Técnica de entrenamiento que concentra la información más importante al principio del vector, permitiendo recortarlo para ahorrar memoria sin apenas perder precisión.
+    \item[MRR (Mean Reciprocal Rank):] Métrica que evalúa en qué posición del ranking aparece el primer resultado correcto (cuanto más cerca de 1, mejor).
+    \item[nDCG@K (Normalized Discounted Cumulative Gain):] Métrica de calidad de ranking que premia situar los fragmentos más relevantes en las primeras $K$ posiciones.
+    \item[OCR (Optical Character Recognition):] Técnica de visión por computador que extrae texto impreso o rótulos visibles en pantalla desde una imagen.
+    \item[OpenCV:] Biblioteca de visión por computador empleada para leer el vídeo, comparar fotogramas consecutivos y preparar las imágenes clave.
+    \item[Open-weights:] Modelos cuyos pesos entrenados se publican abiertamente para poder descargarlos y ejecutarlos en servidores propios o en local.
+    \item[Pipeline:] Secuencia ordenada de pasos por los que pasan los datos desde que entra un vídeo hasta que se devuelve un resultado al usuario.
+    \item[Precision@K:] Proporción de resultados devueltos entre los $K$ primeros puestos que son realmente relevantes para la consulta.
+    \item[Qdrant:] Base de datos vectorial utilizada para almacenar los \textit{embeddings} junto con sus marcas de tiempo y buscar los más parecidos mediante índices HNSW.
+    \item[RAG / Video-RAG:] Arquitectura que combina la búsqueda de fragmentos relevantes en una base de datos con modelos de inteligencia artificial para localizar o responder sobre contenido multimedia.
+    \item[Recall@K:] Porcentaje de búsquedas en las que el fragmento correcto aparece entre los $K$ primeros resultados devueltos.
+    \item[Reranker:] Modelo de segunda etapa que revisa los mejores candidatos de la búsqueda inicial para reordenarlos con mayor precisión y descartar falsos positivos.
+    \item[SSIM (Structural Similarity Index):] Medida que compara dos fotogramas consecutivos para detectar cuándo ha habido un cambio de escena en el vídeo.
+    \item[Streamlit:] \textit{Framework} de Python que permite construir aplicaciones web interactivas directamente desde código Python sin diseñar la interfaz por separado.
+    \item[VLM (Vision-Language Model):] Modelo multimodal capaz de analizar de forma conjunta imágenes y texto para comprender escenas visuales y razonar sobre ellas.
+    \item[Whisper:] Modelo abierto de reconocimiento automático del habla empleado en local para transcribir la locución del vídeo con marcas temporales.
+\end{description}
+\clearpage

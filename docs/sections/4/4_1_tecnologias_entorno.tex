@@ -1,0 +1,45 @@
+\subsection{Tecnologías empleadas y entorno de ejecución}
+\label{subsec:tecnologias_entorno}
+
+Todo el prototipo se ha desarrollado y evaluado en un portátil MacBook con procesador Apple Silicon M3, 16\,GB de memoria unificada y sistema operativo macOS. En esta arquitectura de hardware, el procesador y la GPU integrada comparten exactamente los mismos 16\,GB de memoria. Ese detalle condiciona por completo la ejecución en local, ya que el sistema operativo, la base de datos y los modelos de inteligencia artificial deben convivir dentro de ese límite sin provocar bloqueos ni vuelcos a disco.
+
+La aplicación está escrita íntegramente en Python y combina herramientas de procesado multimedia, modelos locales y en la nube, almacenamiento vectorial e interfaz web. El Cuadro~\ref{tab:stack_tecnologico} resume el conjunto de tecnologías que integran el prototipo.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.28}
+\setlength{\tabcolsep}{5pt}
+\caption[Tecnologías principales utilizadas en el prototipo]{Resumen de las tecnologías empleadas en cada capa del prototipo experimental.}
+\label{tab:stack_tecnologico}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{4.1cm} >{\raggedright\arraybackslash}p{4.3cm} >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Capa del sistema} & \textbf{Tecnologías} & \textbf{Función principal} \\
+\midrule
+Procesamiento audiovisual & Python, OpenCV, FFmpeg & Decodificación de vídeo, cálculo SSIM, selección de fotogramas y extracción de audio. \\
+\addlinespace[4pt]
+Transcripción de audio & Whisper (en local) & Reconocimiento de voz y obtención de marcas temporales por frase. \\
+\addlinespace[4pt]
+Modelos de \textit{embeddings} & Gemini Embedding 2, Qwen3-VL-Embedding-2B y EmbeddingGemma 2 & Generación de vectores multimodales en la nube o en la GPU local. \\
+\addlinespace[4pt]
+Verificador bimodal & Gemini 3.5 Flash Lite & Revisión de candidatos finalistas (imagen y voz) y explicación del resultado. \\
+\addlinespace[4pt]
+Base vectorial e interfaz & Qdrant (modo local) y Streamlit & Almacenamiento persistente en disco, búsqueda rápida e interfaz web reactiva. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Elegir Qdrant en modo local permite guardar los índices directamente en disco sin levantar servidores externos ni añadir latencia de red, mientras que \textit{Streamlit} facilita ofrecer en una sola pantalla tanto el cambio de motor como la reproducción sincronizada del vídeo.
+
+Para poder repetir experimentos sin volver a consumir cuota de la nube, el prototipo crea de forma automática una carpeta propia con fecha y hora cada vez que arranca una sesión de indexación, búsqueda o evaluación. Dentro de ese directorio quedan guardados tres conjuntos de datos estructurados: la configuración activa de la sesión, el registro cronológico de tiempos y eventos y la salida completa de todas las consultas realizadas en ambas etapas (Figura~\ref{fig:historial_sesiones}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\linewidth]{figures/ilustracion_historial_sesiones.jpg}
+\caption[Estructura del historial automático de sesiones en disco]{Contenido registrado automáticamente en disco durante cada sesión de indexación o búsqueda para repetir análisis sin coste adicional.}
+\label{fig:historial_sesiones}
+\end{figure}
+
+Este historial resulta muy útil al ajustar umbrales tras una batería larga de pruebas. Por ejemplo, tras lanzar las consultas de evaluación sobre el tutorial de Python y el documental de animales, si se quiere comprobar cómo cambia la precisión al subir el filtro de relevancia del verificador de 0,5 a 0,6 o comparar el orden original de Qdrant frente al reordenamiento bimodal, basta con recalcular las métricas sobre los registros ya guardados en disco sin volver a generar vectores ni llamar al modelo verificador.
+
+\FloatBarrier

@@ -1,0 +1,102 @@
+\subsection{Fundamentos de los \textit{embeddings} multimodales}
+\label{subsec:fundamentos_embeddings}
+
+Durante años, los sistemas de búsqueda sobre vídeo intentaron resolver el problema convirtiendo todo a texto plano antes de indexar. Para lograrlo, extraían los rótulos visibles en pantalla mediante reconocimiento óptico de caracteres (OCR) y transcribían la pista de voz. Aunque ese enfoque funcionaba para localizar palabras habladas o titulares concretos, perdía por completo la disposición espacial de la imagen, los gráficos, las expresiones visuales y cualquier acción que ocurriese sin ser narrada en voz alta \cite{prajwal2025multimodal}.
+
+La alternativa moderna consiste en utilizar un \textit{\textbf{embedding}} multimodal, es decir, una lista ordenada de números (un vector) que resume el significado de una entrada dentro de un mapa numérico compartido. En ese mapa, una frase escrita, un fotograma de vídeo o un clip de audio que tratan sobre el mismo concepto quedan situados en zonas cercanas, aunque su formato original sea distinto. Para procesar imágenes y secuencias sin destruir su orden espacial y temporal, arquitecturas recientes emplean codificaciones posicionales multidimensionales como \textit{M-RoPE}, que conservan tanto la posición horizontal y vertical dentro del fotograma como su orden en la línea de tiempo \cite{qwen3_vl_emb2026}.
+
+\subsubsection{Métricas de similitud y el fenómeno de la brecha modal}
+
+Una vez que tanto los fragmentos del vídeo como la consulta del usuario se han transformado en vectores del mismo tamaño, buscar una escena equivale a medir qué fragmentos guardan mayor relación semántica con la pregunta. Para ello existen tres métricas habituales cuyo comportamiento conviene distinguir:
+
+\begin{itemize}[leftmargin=*, itemsep=3pt]
+    \item \textbf{Similitud del coseno:} mide el ángulo que forman dos vectores al partir del origen, ignorando por completo su longitud o magnitud. Si ambos apuntan en la misma dirección, su similitud se acerca a $1$ aunque uno sea mucho más largo que el otro; si son perpendiculares vale $0$ (sin relación) y si apuntan en sentidos contrarios vale $-1$.
+    \item \textbf{Distancia euclidiana:} mide la longitud en línea recta entre las puntas de ambos vectores en el espacio. Al depender directamente de las magnitudes, dos vectores que expresan exactamente el mismo tema pueden quedar muy alejados en distancia euclidiana si uno tiene mucha mayor norma que el otro.
+    \item \textbf{Producto escalar:} multiplica coordenada a coordenada y suma los resultados, combinando a la vez el ángulo y la longitud de ambos vectores. Sin embargo, cuando los vectores se normalizan previamente a longitud uno, el producto escalar coincide exactamente con la similitud del coseno, lo que permite a las bases de datos vectoriales evaluarlo mediante sumas y multiplicaciones en microsegundos \cite{learnopencv_qwen3}.
+\end{itemize}
+
+\begin{equation}
+\text{sim}_{\cos}(\mathbf{q}, \mathbf{v}) = \frac{\mathbf{q} \cdot \mathbf{v}}{\|\mathbf{q}\|_2 \, \|\mathbf{v}\|_2}
+\label{eq:similitud_coseno}
+\end{equation}
+
+En palabras sencillas, la Ecuación~\eqref{eq:similitud_coseno} divide el producto escalar entre la longitud de la consulta ($\mathbf{q}$) y la del fragmento ($\mathbf{v}$) para quedarse únicamente con la coincidencia de dirección. Este detalle resulta decisivo en tres situaciones prácticas muy comunes:
+
+\begin{itemize}[leftmargin=*, itemsep=3pt]
+    \item \textbf{Recomendación de productos:} si un cliente compra diez veces más que otro pero ambos adquieren las mismas categorías de tecnología, sus historiales tienen magnitudes muy distintas pero apuntan hacia el mismo vector de intereses, por lo que el ángulo acierta al emparejarlos.
+    \item \textbf{Búsqueda documental:} al comparar un informe de treinta páginas con una consulta de seis palabras, la diferencia de extensión desplaza los puntos en distancia euclidiana, mientras que el ángulo captura si ambos textos tratan el mismo asunto.
+    \item \textbf{Búsqueda en vídeo:} cuando un usuario escribe una frase corta para encontrar un fragmento con varios fotogramas y locución alineada, las escalas internas de ambas representaciones difieren, de modo que orientarse por dirección garantiza recuperar la escena correcta frente a candidatos con longitudes numéricas parecidas pero temáticas distintas.
+\end{itemize}
+
+La Figura~\ref{fig:coseno_vs_euclidiana} ilustra en dos dimensiones por qué el ángulo entre vectores y la distancia en línea recta pueden ordenar los resultados de manera opuesta.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\linewidth}
+\begin{tikzpicture}[
+    vec/.style={-stealth, very thick},
+    aux/.style={dashed, thick}
+]
+% Ejes 2D limpios
+\draw[-stealth, gray!65, thin] (-0.3, 0) -- (7.8, 0) node[right, font=\scriptsize, text=black!75] {Dimensión 1};
+\draw[-stealth, gray!65, thin] (0, -0.3) -- (0, 4.9) node[above, font=\scriptsize, text=black!75] {Dimensión 2};
+\fill[black] (0,0) circle (2pt) node[below left=2pt, font=\scriptsize\bfseries] {Origen $O$};
+
+% Coordenadas de vectores:
+% q = (3.4, 2.2) -> angulo ~ 32.9 deg
+% v1 = (6.3, 3.6) -> angulo ~ 29.7 deg (casi misma direccion, pero lejos en linea recta!)
+% v2 = (1.1, 3.8) -> angulo ~ 73.9 deg (direccion muy distinta, pero mas cerca en recta d2 < d1!)
+\coordinate (O) at (0,0);
+\coordinate (Q) at (3.4, 2.2);
+\coordinate (V1) at (6.3, 3.6);
+\coordinate (V2) at (1.1, 3.8);
+
+% Vectores
+\draw[vec, blue!80!black] (O) -- (Q) node[midway, below right=1pt, font=\scriptsize\bfseries] {Consulta $\mathbf{q}$};
+\draw[vec, green!55!black] (O) -- (V1);
+\node[above=2pt, font=\scriptsize\bfseries, green!55!black] at (V1) {Escena relevante $\mathbf{v}_1$};
+\draw[vec, red!75!black] (O) -- (V2) node[above right=1pt, font=\scriptsize\bfseries] {Falso candidato $\mathbf{v}_2$};
+
+% Distancias euclidianas d1 y d2
+\draw[aux, green!55!black] (Q) -- (V1) node[pos=0.55, above=3pt, font=\scriptsize\bfseries, fill=white, inner sep=1pt] {$d_{\text{eucl}}(\mathbf{q}, \mathbf{v}_1)$ mayor};
+\draw[aux, red!75!black] (Q) -- (V2) node[pos=0.60, above=3pt, font=\scriptsize\bfseries, fill=white, inner sep=1pt] {$d_{\text{eucl}}(\mathbf{q}, \mathbf{v}_2)$ menor};
+
+% Arcos de angulo desde el origen
+\draw[red!75!black, thick] (1.35, 0.87) arc[start angle=32.9, end angle=73.9, radius=1.60];
+\node[font=\scriptsize\bfseries, red!75!black] at (1.35, 1.55) {$\theta_2$ grande};
+
+\draw[green!55!black, thick] (2.40, 1.37) arc[start angle=29.7, end angle=33.2, radius=2.77];
+\node[font=\scriptsize\bfseries, green!55!black] at (2.85, 1.15) {$\theta_1 \approx 0$};
+
+% Caja explicativa a la derecha (bien separada de v1)
+\node[draw=black!30, fill=gray!5, rounded corners=3pt, align=left, font=\scriptsize, text width=5.4cm, anchor=north west] at (8.3, 4.4) {
+    \textbf{Lectura comparada:}\\[4pt]
+    \textcolor{green!55!black}{\textbf{Por similitud del coseno ($\theta_1 \ll \theta_2$):}}\\
+    $\mathbf{v}_1$ apunta en la misma dirección que $\mathbf{q}$ y gana el primer puesto.\\[5pt]
+    \textcolor{red!75!black}{\textbf{Por distancia euclidiana ($d_2 < d_1$):}}\\
+    $\mathbf{v}_2$ queda más cerca en línea recta de $\mathbf{q}$, pero trata otro tema.
+};
+\end{tikzpicture}
+\end{adjustbox}
+\caption[Comparativa visual entre similitud del coseno y distancia euclidiana]{Representación geométrica de por qué dos vectores pueden coincidir en dirección ($\theta_1$) pese a estar más alejados en línea recta ($d_{\text{eucl}}$).}
+\label{fig:coseno_vs_euclidiana}
+\end{figure}
+
+Al trabajar con modalidades distintas aparece además un fenómeno conocido como brecha modal (\textit{\textbf{Modality Gap}}). Los vectores generados a partir de texto tienden a agruparse en una región distinta del espacio que los generados a partir de imágenes o vídeo \cite{liang2022modalitygap}. Debido a esa separación, una coincidencia correcta entre una consulta escrita y una escena de vídeo suele obtener puntuaciones de coseno más bajas (a menudo entre $0,28$ y $0,45$) que cuando se compara texto con texto. Por este motivo no basta con fijar un umbral numérico rígido para decidir si una escena es válida o no, sino que hace falta una comprobación posterior.
+
+\subsubsection{Compresión flexible con \textit{Matryoshka Representation Learning}}
+
+Guardar vectores de gran tamaño para miles de horas de grabación dispara el consumo de memoria RAM y encarece las búsquedas. En los modelos de representación tradicionales, toda la carga semántica queda repartida de forma homogénea a lo largo de las miles de coordenadas del vector, como una lista sin orden de prioridad donde cada dimensión aporta una fracción similar de significado.
+
+Por ese motivo, los vectores clásicos no admiten recortes directos: eliminar la mitad final de sus coordenadas borra rasgos esenciales sin criterio alguno, destruye la geometría del espacio y desploma la calidad de las búsquedas. Si un equipo necesita ahorrar memoria o reducir latencia en producción, se ve obligado a entrenar otro modelo más pequeño desde cero y a reindexar por completo todo el archivo audiovisual existente, un proceso costoso e inviable en catálogos en crecimiento.
+
+La técnica \textit{\textbf{Matryoshka Representation Learning}} (MRL) resuelve esa rigidez inspirándose en las muñecas rusas anidadas \cite{kusupati2022matryoshka}. Durante el entrenamiento, el modelo optimiza de forma simultánea distintos prefijos de su vector de salida, lo que le fuerza a ordenar la información de lo más general a lo más específico. Las primeras coordenadas concentran el concepto principal de la escena o frase, mientras que los bloques posteriores añaden matices visuales finos y detalles de contexto.
+
+Gracias a esta jerarquía interna, un mismo vector generado una sola vez puede adaptarse después a distintos presupuestos de memoria o velocidad simplemente conservando un prefijo (por ejemplo, pasar de 3.072 dimensiones a 1.536 o 768) sin volver a entrenar nada \cite{gemini_emb2_docs}. Al acortar el vector su longitud total disminuye, por lo que basta con volver a normalizarlo a longitud uno antes de guardarlo en la base de datos para que el cálculo de similitud por coseno siga funcionando igual que en el espacio completo (Figura~\ref{fig:matryoshka_mrl}).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.68\linewidth]{figures/ilustracion_mrl_matryoshka.jpg}
+\caption[Estructura jerárquica de un vector entrenado con MRL]{Distribución anidada de la información en un vector MRL, que permite recortar dimensiones para ahorrar memoria sin reentrenar.}
+\label{fig:matryoshka_mrl}
+\end{figure}

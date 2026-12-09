@@ -1,5 +1,13 @@
+\PassOptionsToPackage{hyphens}{url}
 \documentclass[11pt]{article}
 \usepackage{config}
+\IfFileExists{placeins.sty}{%
+  \usepackage{placeins}%
+}{%
+  \makeatletter
+  \newcommand{\FloatBarrier}{\par\ifx\@deferlist\@empty\else\clearpage\fi}%
+  \makeatother
+}
 
 \begin{document}
 \frontpage
@@ -7,12 +15,15 @@
 \setcounter{page}{1}
 \include{sections/resumen_abstract}
 \include{sections/index}
+\include{sections/glosario}
 \include{sections/1/1}
 \include{sections/2/2}
 \include{sections/3/3}
 \include{sections/4/4}
 \include{sections/5/5}
-\include{sections/6/6}
+% \include{sections/6/6}
 \clearpage
+{\sloppy
 \bibliography{refs}
+}
 \end{document}

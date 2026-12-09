@@ -1,0 +1,109 @@
+\subsection{Descripción de la interfaz y funcionalidades del prototipo}
+\label{subsec:interfaz_funcionalidades}
+
+La aplicación web se ha construido para que cualquier usuario pueda indexar grabaciones y localizar escenas concretas desde el navegador, sin ejecutar comandos ni editar ficheros de configuración. En la cabecera muestra el título junto a cuatro etiquetas de estado que reflejan en tiempo real el motor de vectorización activo, la dimensión \textit{MRL} seleccionada, el dispositivo de cómputo (API en la nube o aceleración local) y el número de vídeos disponibles en \textit{Qdrant}. Bajo esa barra se despliega el panel lateral izquierdo de configuración y un área principal dividida en dos columnas: el monitor de reproducción a la izquierda y el buscador junto con los hallazgos a la derecha (Figura~\ref{fig:ui_vista_general_panel}).
+
+\begin{figure}[htbp]
+\centering
+\setlength{\fboxsep}{0pt}
+\setlength{\fboxrule}{0.5pt}
+\fcolorbox{black!25}{white}{\includegraphics[width=0.78\linewidth]{figures/reales/ui_vista_general_panel.png}}
+\caption[Vista general de la aplicación web y panel lateral]{Pantalla principal del prototipo con el panel lateral de ajustes, la barra de estado, el monitor de inspección y la zona de consulta.}
+\label{fig:ui_vista_general_panel}
+\end{figure}
+
+\FloatBarrier
+
+\subsubsection{Panel lateral de configuración}
+
+Desde la barra lateral izquierda el usuario controla todos los parámetros del sistema de forma interactiva. El primer bloque permite seleccionar el vídeo de trabajo entre los ya indexados en la colección activa o abrir la ventana de carga de nuevos archivos. A continuación, el apartado de motor vectorial ofrece dos selectores segmentados: uno para alternar en vivo entre el servicio en la nube y los dos modelos locales, y otro que adapta automáticamente las dimensiones \textit{MRL} válidas para el motor elegido (3.072, 1.536 o 768 en \textit{Gemini}; 2.048, 1.536 o 768 en \textit{Qwen3-VL-2B}; y 768, 512 o 256 en \textit{EmbeddingGemma 2}). Al cambiar de motor o de dimensión, la aplicación sincroniza al instante la lista de vídeos disponibles en esa colección aislada y muestra debajo el identificador del modelo, el dispositivo activo y la velocidad de la última indexación cuando existe registro en sesión.
+
+El bloque de recuperación agrupa un deslizador para fijar entre 1 y 10 resultados finales, un interruptor para activar o desactivar la verificación bimodal de segunda etapa y otro conmutador para restringir la búsqueda al vídeo abierto en pantalla en lugar de consultar todo el catálogo. Tanto la eliminación automática de fragmentos contiguos redundantes como el filtrado de falsos positivos operan internamente dentro del propio flujo de búsqueda, sin recargar la vista con opciones manuales innecesarias.
+
+Dentro de un menú desplegable para no saturar la barra lateral se reúnen los ajustes avanzados de indexación en tres bloques (Figura~\ref{fig:ui_parametros_indexacion}): fragmentación \textit{SSIM} (umbral de cambio de escena entre 0,20 y 0,80, fotogramas mínimos por plano y paso de muestreo de entropía), vectorización y red (concurrencia de peticiones, fijada a una en local para proteger la memoria unificada, calidad JPEG y ancho máximo de fotogramas) y transcripción de audio con \textit{Whisper}, que permite desactivar el canal de voz o elegir entre los modelos \textit{tiny}, \textit{base} y \textit{small}.
+
+\begin{figure}[htbp]
+\centering
+\setlength{\fboxsep}{0pt}
+\setlength{\fboxrule}{0.5pt}
+\fcolorbox{black!25}{white}{\includegraphics[width=0.78\linewidth]{figures/reales/ui_parametros_indexacion.png}}
+\caption[Desplegable de parámetros avanzados de indexación]{Controles desplegados en el panel lateral para ajustar la fragmentación SSIM, la compresión de imagen, la concurrencia y Whisper.}
+\label{fig:ui_parametros_indexacion}
+\end{figure}
+
+Por último, el bloque de sistema y auditoría informa de la carpeta donde se guardan los registros de la sesión e incluye un botón de mantenimiento. Al pulsarlo se abre un diálogo con dos acciones separadas para evitar pérdidas accidentales (Figura~\ref{fig:ui_mantenimiento_bd}): eliminar únicamente los vectores del vídeo activo en pantalla o vaciar por completo la colección del motor seleccionado, opción que permanece bloqueada hasta que el usuario marca la casilla de confirmación explícita.
+
+\begin{figure}[htbp]
+\centering
+\setlength{\fboxsep}{0pt}
+\setlength{\fboxrule}{0.5pt}
+\fcolorbox{black!25}{white}{\includegraphics[width=0.80\linewidth]{figures/reales/ui_mantenimiento_bd.png}}
+\caption[Diálogo de mantenimiento y borrado de colecciones]{Ventana de mantenimiento con borrado individual del vídeo activo y vaciado completo protegido por casilla de confirmación.}
+\label{fig:ui_mantenimiento_bd}
+\end{figure}
+
+\FloatBarrier
+
+\subsubsection{Carga e indexación de vídeos}
+
+Al pulsar el botón de carga o cuando la colección seleccionada está todavía vacía, se abre una ventana modal centrada en la pantalla (Figura~\ref{fig:ui_ingesta_indexacion}). Su cabecera recuerda el motor y la dimensión de destino activos para evitar confusiones antes de procesar el archivo.
+
+\begin{figure}[htbp]
+\centering
+\setlength{\fboxsep}{0pt}
+\setlength{\fboxrule}{0.5pt}
+\fcolorbox{black!25}{white}{\includegraphics[width=0.80\linewidth]{figures/reales/ui_ingesta_indexacion.png}}
+\caption[Diálogo de ingesta y subida de vídeos]{Ventana modal con selección de archivos locales pendientes o subida directa desde el navegador en formatos MP4, AVI, MOV y MKV.}
+\label{fig:ui_ingesta_indexacion}
+\end{figure}
+
+El diálogo se divide en dos pestañas. La primera lista los vídeos presentes en la carpeta local de entrada que aún no tienen vectores en la colección activa y añade un acceso directo para reindexar el vídeo abierto si se desean probar otros parámetros de corte o transcripción (acción también accesible bajo el reproductor). La segunda pestaña habilita la subida directa desde el navegador de grabaciones en formato MP4, AVI, MOV o MKV. Al iniciar la ingesta, una barra de progreso informa en tiempo real de la segmentación, la transcripción, la vectorización y el guardado en \textit{Qdrant}; cuando termina, el vídeo pasa directamente al monitor de inspección listo para consultarse.
+
+\FloatBarrier
+
+\subsubsection{Búsqueda multimodal}
+
+En la columna derecha, la zona de consulta parte de un campo de texto en lenguaje natural acompañado del botón principal de búsqueda y dos menús desplegables compactos: uno para audio y otro para imágenes o ficheros de texto plano (Figura~\ref{fig:ui_busqueda_multimodal}). El menú de audio permite grabar una nota de voz directamente con el micrófono del ordenador o adjuntar pistas en formato WAV, MP3, M4A u OGG, que \textit{Whisper} transcribe en local antes de componer la petición.
+
+\begin{figure}[htbp]
+\centering
+\setlength{\fboxsep}{0pt}
+\setlength{\fboxrule}{0.5pt}
+\fcolorbox{black!25}{white}{\includegraphics[width=0.80\linewidth]{figures/reales/ui_busqueda_multimodal.png}}
+\caption[Buscador multimodal con adjuntos activos y menú de audio]{Consulta combinada con texto libre, miniatura de imagen adjunta, extracto de fichero de texto y panel desplegado de grabación de audio.}
+\label{fig:ui_busqueda_multimodal}
+\end{figure}
+
+El segundo menú acepta una o varias imágenes de referencia (PNG, JPG, JPEG o WEBP) y archivos \texttt{.txt}. Siempre que el usuario adjunta algún archivo, aparece bajo los botones un recuadro de vista previa con las miniaturas de las imágenes, un reproductor para revisar la pista de voz (junto con su transcripción detectada tras lanzar la consulta) y un extracto del texto incorporado. El botón de búsqueda permanece inactivo mientras no exista ningún vídeo en la colección y avisa si se intenta buscar sin texto ni adjuntos.
+
+\FloatBarrier
+
+\subsubsection{Visualización de resultados y reproductor sincronizado}
+
+Al concluir la consulta, las respuestas aparecen ordenadas en tarjetas bajo la etiqueta de alcance activo (Figura~\ref{fig:ui_resultados_reproductor}). Cada tarjeta indica su posición en el ranking, el intervalo exacto en minutos y segundos junto con su equivalencia en segundos totales y el nombre del vídeo origen. Debajo figuran dos insignias: la valoración del verificador bimodal en segunda etapa (distinguiendo en verde los fragmentos validados y mostrando en rojo los descartados por debajo de 0,5 para explicar al usuario el rechazo, aunque se excluyen del ranking en la evaluación automática) y la similitud inicial obtenida en \textit{Qdrant}. Si la segunda etapa está desactivada, la tarjeta muestra únicamente esta similitud vectorial.
+
+\begin{figure}[htbp]
+\centering
+\setlength{\fboxsep}{0pt}
+\setlength{\fboxrule}{0.5pt}
+\fcolorbox{black!25}{white}{\includegraphics[width=0.74\linewidth]{figures/reales/ui_resultados_reproductor.png}}
+\caption[Resultados de búsqueda y reproductor sincronizado]{Tarjetas ordenadas con verificación bimodal, transcripción alineada de Whisper y salto directo en el reproductor al segundo localizado.}
+\label{fig:ui_resultados_reproductor}
+\end{figure}
+
+Cada resultado verificado incluye la explicación breve redactada por el modelo multimodal y la transcripción alineada de voz correspondiente a ese tramo, cuando existe locución. En la esquina derecha de la tarjeta, un botón con la marca temporal de inicio actualiza de inmediato el monitor izquierdo y coloca el reproductor justo en ese segundo para comprobar la escena al instante.
+
+La Figura~\ref{fig:ui_resultados_sin_reranker} repite la misma consulta sobre el tutorial de Python con la verificación bimodal desactivada. Al trabajar solo con \textit{Qdrant}, las tarjetas muestran únicamente la similitud del coseno (0,5335 y 0,4939) y la transcripción, sin insignias verde ni roja ni explicación del contenido. En consecuencia, el segundo puesto muestra el fragmento contiguo sobre recorrido de listas sin advertir al usuario, mientras que la Etapa 2 de la Figura~\ref{fig:ui_resultados_reproductor} reordena los candidatos y señala en rojo cualquier mención general que no corresponde al bucle pedido.
+
+\begin{figure}[htbp]
+\centering
+\setlength{\fboxsep}{0pt}
+\setlength{\fboxrule}{0.5pt}
+\fcolorbox{black!25}{white}{\includegraphics[width=0.74\linewidth]{figures/reales/ui_resultados_sin_reranker.png}}
+\caption[Resultados de búsqueda en Etapa 1 sin verificador bimodal]{Tarjetas devueltas por Qdrant para la misma consulta con el interruptor de verificación bimodal desactivado.}
+\label{fig:ui_resultados_sin_reranker}
+\end{figure}
+
+De forma complementaria, el prototipo dispone de una interfaz alternativa en línea de comandos pensada para indexar lotes de vídeos, lanzar consultas interactivas por consola y ejecutar la batería automatizada de pruebas sin abrir el navegador.
+
+\FloatBarrier

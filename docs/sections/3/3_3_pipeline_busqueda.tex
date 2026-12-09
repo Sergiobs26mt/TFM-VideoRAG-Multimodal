@@ -1,0 +1,39 @@
+\subsection{\textit{Pipeline} de búsqueda en dos etapas}
+\label{subsec:pipeline_busqueda}
+
+Encontrar una escena concreta dentro de cientos de fragmentos exige equilibrar velocidad y fiabilidad. La Figura~\ref{fig:pipeline_busqueda} detalla el recorrido de una consulta desde que entra en la aplicación hasta que devuelve las marcas de tiempo al usuario: la petición multimodal introducida en pantalla se transforma en un vector con el mismo motor usado en la ingesta, pasa por una primera selección ultrarrápida y limpieza de redundancias sobre Qdrant (Etapa 1) y termina en una revisión conjunta de imágenes y audio (Etapa 2), con un desvío de respaldo directo si el verificador externo falla.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.84\linewidth]{figures/ilustracion_busqueda_dos_etapas.jpg}
+\caption[Pipeline de búsqueda bimodal en dos etapas con tolerancia a fallos]{Flujo de búsqueda multimodal con fusión de entradas, recuperación y deduplicación en Qdrant, verificación bimodal en lote y mecanismo de reintentos con respaldo automático.}
+\label{fig:pipeline_busqueda}
+\end{figure}
+
+\subsubsection{Consultas multimodales y vectorización}
+
+El buscador acepta texto libre, archivos de texto plano (\texttt{.txt}), una o varias imágenes de referencia, fragmentos de audio o cualquier combinación de estos formatos. Cuando el usuario adjunta ficheros \texttt{.txt} o graba una nota de voz, Whisper transcribe primero el audio en local y la aplicación compone una única parte textual unificada sumando la descripción escrita y esos extractos antes de generar el vector.
+
+A continuación, el mismo motor de \textit{embeddings} y la misma dimensión MRL usados durante la indexación proyectan esa parte textual junto con las imágenes de referencia adjuntas en un único vector comparable con la colección almacenada en Qdrant. De forma paralela, las imágenes aportadas por el usuario se conservan en memoria para entregarlas también a la segunda etapa de verificación, de modo que el verificador pueda compararlas visualmente cara a cara con los fotogramas reales de cada candidato.
+
+\subsubsection{Por qué dividir la búsqueda en dos etapas}
+
+La búsqueda por vectores sobre grafos HNSW responde en milisegundos y permite descartar casi todo el vídeo de golpe \cite{malkov2020hnsw}. Sin embargo, la similitud vectorial tiene una limitación conocida: siempre devuelve los fragmentos más parecidos aunque el concepto buscado no aparezca en absoluto en el vídeo, generando falsos positivos. Por otro lado, pedirle a un modelo de visión y lenguaje que revise uno por uno los cientos de fragmentos del archivo sería demasiado lento y costoso \cite{video_rag2024, eval_mrag2025}.
+
+Dividir el proceso en dos etapas resuelve ambos problemas. La Etapa 1 actúa como filtro veloz para seleccionar una lista corta de candidatos prometedores, y la Etapa 2 concentra la capacidad de razonamiento multimodal únicamente en esos finalistas.
+
+\subsubsection{Etapa 1: búsqueda rápida y limpieza de duplicados cercanos}
+
+Qdrant recupera primero un margen amplio de candidatos vecinos (el doble del número final pedido por el usuario cuando está activa la verificación) para no dejar fuera escenas válidas antes del filtrado posterior. Sin esa depuración, varios fragmentos contiguos de una misma explicación coparían todos los primeros puestos e impedirían que aparezcan otras escenas relevantes en el listado. Para evitarlo, el sistema aplica dos reglas sencillas: si dos bloques seguidos pertenecen al mismo vídeo, duran menos de un segundo y quedan pegados en el tiempo, los funde en un único intervalo; del mismo modo, si dos fragmentos consecutivos comparten exactamente la misma frase transcrita porque el locutor siguió hablando durante un cambio rápido de plano, conserva un único bloque con la mejor puntuación inicial.
+
+Esta ventana de agrupación depende además del ritmo propio de cada grabación. En vídeos de acción rápida o deporte, donde cada segundo ocurren jugadas distintas, conviene restringir la fusión a microcortes menores de un segundo para no mezclar jugadas cercanas; por el contrario, en clases magistrales o tutoriales hablados con planos largos conviene agrupar continuidad verbal para ofrecer al usuario tramos completos y variados.
+
+\subsubsection{Etapa 2: verificación bimodal y descarte de falsos positivos}
+
+Con la lista depurada de candidatos (hasta un máximo de diez finalistas), la aplicación recupera de la caché local los fotogramas de cada fragmento y su transcripción. Todo el lote se envía en una sola consulta al modelo \textit{Gemini 3.5 Flash Lite}, que actúa como \textit{reranker} y verificador bimodal. Si la petición original incluía imágenes de referencia, también se adjuntan para facilitar la comparación directa.
+
+El verificador recibe una instrucción clara: debe dar por bueno un candidato si el concepto buscado se ve en los fotogramas, si se menciona en el audio transcrito o si ocurre en ambos a la vez. Esta regla evita descartar escenas donde un narrador explica algo mientras en pantalla aparece otro plano, o tutoriales donde un término aparece escrito en el código aunque no se lea en voz alta. Para cada candidato, el modelo indica si el fragmento es relevante, le asigna una puntuación entre 0 y 1 y añade una frase breve en español que explica su decisión. En la evaluación automática, todo candidato descartado o con puntuación inferior a 0,5 queda eliminado del ranking final, lo que bloquea los falsos positivos cuando el usuario pregunta por algo inexistente en el vídeo; en la interfaz web, esos descartes se muestran marcados en rojo de forma informativa para que el usuario entienda por qué fueron rechazados, tal como se observa en la Figura~\ref{fig:ui_resultados_reproductor} del Capítulo~\ref{sec:configuracion_experimental_prototipo}.
+
+\subsubsection{Tolerancia a fallos}
+
+En un sistema conectado a servicios externos, la segunda etapa puede fallar de forma puntual por cortes de red, saturación temporal de cuota o errores en el formato de respuesta. Como resume el bloque final de la Figura~\ref{fig:pipeline_busqueda}, antes de rendirse, el verificador realiza hasta cuatro reintentos automáticos con pausas crecientes; si todos agotan el margen o faltan los fotogramas en caché, la aplicación no interrumpe la búsqueda, sino que devuelve directamente los resultados ordenados de la Etapa 1 acompañados de un aviso explicativo.

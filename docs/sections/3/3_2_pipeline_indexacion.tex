@@ -1,0 +1,209 @@
+\subsection{\textit{Pipeline} de indexación de vídeo}
+\label{subsec:pipeline_indexacion}
+
+La indexación transforma un vídeo continuo en unidades buscables dentro de Qdrant. La Figura~\ref{fig:pipeline_indexacion} resume el recorrido completo desde que entra el archivo de vídeo hasta que quedan guardados los vectores y las marcas de tiempo.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\linewidth}
+\begin{tikzpicture}[
+    stepbox/.style={rectangle, draw=blue!75!black, fill=blue!6, thick, text width=2.4cm, minimum height=1.25cm, align=center, font=\scriptsize, rounded corners=3pt},
+    branchbox/.style={rectangle, draw=purple!75!black, fill=purple!6, thick, text width=3.1cm, minimum height=1.15cm, align=center, font=\scriptsize, rounded corners=3pt},
+    mergebox/.style={rectangle, draw=teal!75!black, fill=teal!8, thick, text width=3.2cm, minimum height=1.35cm, align=center, font=\scriptsize, rounded corners=3pt},
+    storebox/.style={rectangle, draw=green!60!black, fill=green!10, very thick, text width=2.6cm, minimum height=1.25cm, align=center, font=\scriptsize\bfseries, rounded corners=3pt},
+    cachebox/.style={rectangle, draw=orange!80!black, fill=orange!10, thick, text width=2.6cm, minimum height=0.95cm, align=center, font=\scriptsize, rounded corners=3pt},
+    arrow/.style={-stealth, thick, draw=black!80},
+    darrow/.style={-stealth, thick, dashed, draw=orange!80!black}
+]
+\node[stepbox, text width=2.0cm] (vid) at (0.0, 0.0) {\textbf{Vídeo (.mp4)}\\Lectura en\\una pasada};
+\node[stepbox, text width=2.6cm] (ssim) at (3.0, 0.0) {\textbf{División en \textit{chunks}}\\Cambio de plano\\SSIM + tope máx.};
+
+\node[branchbox] (vis) at (6.6, 1.25) {\textbf{Rama visual}\\3 fotogramas clave\\por \textit{chunk}};
+\node[branchbox] (aud) at (6.6, -1.25) {\textbf{Rama audio}\\Transcripción local\\con Whisper};
+
+\node[mergebox, text width=3.3cm] (fus) at (10.6, 0.0) {\textbf{Fusión en un \textit{embedding}}\\Imagen + texto juntos\\(Gemini, Qwen3-VL o\\Gemma 2; recorte MRL)};
+
+\node[storebox, text width=2.7cm] (qdrant) at (14.3, 0.0) {Qdrant\\Vectores y marcas\\de tiempo};
+\node[cachebox, text width=2.7cm] (cache) at (14.3, 1.85) {\textbf{Caché en disco}\\Fotogramas JPEG};
+
+\draw[arrow] (vid) -- (ssim);
+\draw[arrow] (ssim.east) -- ++(0.35, 0) |- (vis.west);
+\draw[arrow] (ssim.east) -- ++(0.35, 0) |- (aud.west);
+\draw[arrow] (vis.east) -- ++(0.35, 0) |- (fus.north west);
+\draw[arrow] (aud.east) -- ++(0.35, 0) |- (fus.south west);
+\draw[arrow] (fus) -- (qdrant);
+\draw[darrow] (vis.north) |- (cache.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption[Pipeline completo de indexación de vídeo]{Flujo de indexación de vídeo desde la segmentación por cambio de escena hasta el almacenamiento en Qdrant y caché local.}
+\label{fig:pipeline_indexacion}
+\end{figure}
+
+\subsubsection{División en \textit{chunks} por cambio de escena y límite de duración}
+
+Cortar un vídeo en trozos fijos cada diez segundos tiene un problema evidente: parte frases a la mitad y mezcla dos escenas distintas en el mismo vector. Para evitarlo, el sistema recorre el vídeo en una sola pasada y compara cada fotograma con el anterior en escala de grises reducida mediante el índice de similitud estructural (SSIM) \cite{wang2004ssim}. Cuando el parecido cae por debajo del umbral configurado, se abre un nuevo fragmento, siempre que el plano actual supere una duración mínima para ignorar parpadeos fugaces o transiciones de unas pocas décimas de segundo.
+
+En grabaciones con montaje dinámico, como documentales o reportajes, este umbral suele bastar para seguir cada corte de cámara. En cambio, en tutoriales técnicos donde el editor de código permanece casi inmóvil mientras cambia la explicación oral, el criterio visual por sí solo generaría bloques demasiado largos. Por ese motivo se impone un límite temporal máximo que fuerza un corte limpio aunque no cambie la escena, manteniendo bloques manejables y precisos al buscar. Subir el umbral SSIM o reducir demasiado el tope temporal multiplica el número de fragmentos y encarece la vectorización; por el contrario, relajarlos en exceso agrupa temas diferentes bajo un mismo vector y diluye la consulta.
+
+\subsubsection{Extracción de tres fotogramas clave y ajuste de parámetros}
+
+Enviar todos los fotogramas de cada escena a un modelo multimodal dispararía el tiempo de procesado y agotaría enseguida las cuotas de uso de la nube, como los topes de 100 peticiones por minuto o 1.000 al día de la API gratuita de Google \cite{gemini_emb2_docs}. Para resumir cada plano sin perder su evolución visual, el sistema descarta primero un margen del 10\,\% al inicio y al final de cada fragmento, donde suelen aparecer fundidos o planos borrosos de transición.
+
+El tramo central restante se divide en tres tercios (inicio, mitad y final) y en cada uno se elige el fotograma con mayor detalle visual según su entropía de Shannon. En grabaciones de ritmo pausado puede espaciarse el análisis evaluando uno de cada varios fotogramas para acelerar la lectura sin perder nitidez. Cada imagen seleccionada se redimensiona conservando la proporción y se comprime en JPEG antes de enviarla al vectorizador y guardarla en la caché local: un ancho y calidad moderados bastan para leer rótulos o líneas de código reduciendo alrededor de un 35\,\% el tráfico frente a copias sin compresión.
+
+Los valores por defecto del Cuadro~\ref{tab:parametros_indexacion} salen de pruebas iterativas sobre las grabaciones de evaluación. Sin tope máximo de duración, las pantallas estáticas de código formaban bloques de casi 40 segundos en los que se perdían apariciones breves, como la explicación de \texttt{dict}. Del mismo modo, una compresión JPEG demasiado agresiva (calidad entre 12 y 20) volvía ilegible la sintaxis en pantalla y generaba falsos negativos en el verificador bimodal, por lo que se fijó un punto intermedio en 80\,\% y 512 píxeles de ancho. La Figura~\ref{fig:ejemplo_chunk_real} muestra tres fotogramas reales extraídos sobre un fragmento del documental de prueba.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.20}
+\setlength{\tabcolsep}{4pt}
+\caption[Parámetros configurables del pipeline de indexación]{Parámetros de segmentación, imagen, audio y concurrencia disponibles en el sistema de indexación.}
+\label{tab:parametros_indexacion}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{3.15cm} >{\centering\arraybackslash}p{2.05cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Parámetro} & \textbf{Defecto (rango)} & \textbf{Efecto al aumentar / reducir} & \textbf{Uso recomendado} \\
+\midrule
+Umbral SSIM & 0,50 (0,20-0,80) & Más alto: cortes frecuentes; más bajo: planos largos. & Bajar a 0,40 en documentales con cámara móvil. \\
+\addlinespace[2pt]
+Fotogramas mínimos & 12 (5-90) & Evita microcortes en transiciones rápidas. & Subir a 30-45 en grabaciones con parpadeos o flashes. \\
+\addlinespace[2pt]
+Duración máx. \textit{chunk} & 8,0\,s (5,0\,s tut.) & Topes cortos ganan precisión; largos ahorran cuota. & Usar 5\,s en pantallas estáticas de código o diapositivas. \\
+\addlinespace[2pt]
+Paso de entropía & 1 (1-5) & Analiza cada fotograma o salta 1 de cada $N$. & Subir a 2-3 en vídeos largos para acelerar la lectura. \\
+\addlinespace[2pt]
+Ancho máx. imagen & 512\,px (256-1.280) & Más ancho mejora texto pequeño, pero eleva tokens. & Subir a 768\,px si hay texto diminuto en pantalla. \\
+\addlinespace[2pt]
+Calidad JPEG & 80\,\% (50-95\,\%) & Controla compresión y ancho de banda hacia la API. & Mantener en 80\,\% para equilibrar legibilidad y peso. \\
+\addlinespace[2pt]
+Audio y Whisper & Activo (\textit{base}) & Modelos mayores mejoran jerga a costa de tiempo. & Desactivar en metraje sin voz relevante (\textit{B-roll}). \\
+\addlinespace[2pt]
+Concurrencia API & 3 nube (1 local) & Acelera en red; en local se fija a 1 para proteger RAM. & Mantener en 3 bajo cuota gratuita para evitar bloqueos. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.31\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/reales/chunk_ejemplo_frame_0.jpg}
+    \caption{Tercio inicial}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.31\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/reales/chunk_ejemplo_frame_1.jpg}
+    \caption{Tercio central}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.31\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/reales/chunk_ejemplo_frame_2.jpg}
+    \caption{Tercio final}
+\end{subfigure}
+\caption[Tres fotogramas clave de un chunk real]{Tres fotogramas clave extraídos del fragmento 17 del documental de animales (40,4\,s a 46,4\,s).}
+\label{fig:ejemplo_chunk_real}
+\end{figure}
+
+Este fragmento dura 6 segundos y corresponde a una escena de \textit{B-roll} con cisnes sobre un lago mientras el narrador dice: «La zoología es la parte de la biología encargada del estudio exhaustivo del reino animalia». Con tres imágenes basta para capturar el movimiento de las aves y mantener el contexto completo de la escena.
+
+\subsubsection{Transcripción con Whisper y fusión temprana imagen-texto}
+
+En paralelo al análisis visual, se extrae la pista de audio del vídeo y se transcribe en local con \textit{Whisper} \cite{radford2023whisper}, que devuelve cada frase junto con sus instantes de inicio y fin. Como el ritmo de la voz casi nunca coincide al milímetro con los cortes de cámara, el sistema cruza ambas líneas temporales aplicando una regla de solape mínimo de 0,2 segundos: toda frase que coincida al menos ese tiempo con un fragmento visual queda asociada a él, mientras que los roces fugaces menores de 0,2 segundos se descartan para no arrastrar palabras sueltas de la escena vecina.
+
+A la hora de vectorizar, los tres fotogramas clave y el texto transcrito alineado se empaquetan juntos en una única llamada al modelo multimodal, estrategia conocida como fusión temprana (\textit{early fusion}). La Figura~\ref{fig:alineacion_audio_fusion} ilustra cómo convergen la línea temporal visual y la locución en un solo \textit{embedding}. Juntar ambas señales permite recuperar tanto momentos explicados de palabra sobre pantallas inmóviles como escenas visuales acompañadas de narración complementaria.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\linewidth}
+\begin{tikzpicture}[
+    chunkbox/.style={rectangle, draw=blue!75!black, fill=blue!7, thick, minimum height=0.82cm, align=center, font=\scriptsize\bfseries, rounded corners=2pt},
+    speechok/.style={rectangle, draw=teal!75!black, fill=teal!12, thick, minimum height=0.68cm, align=center, font=\scriptsize, rounded corners=2pt},
+    speechno/.style={rectangle, draw=red!70!black, fill=red!8, dashed, minimum height=0.68cm, align=center, font=\scriptsize, rounded corners=2pt},
+    embbox/.style={rectangle, draw=green!60!black, fill=green!10, very thick, text width=5.3cm, minimum height=0.95cm, align=center, font=\scriptsize\bfseries, rounded corners=3pt},
+    arrow/.style={-stealth, thick, draw=black!75}
+]
+% Eje temporal superior
+\draw[-stealth, thick, black!70] (0, 3.35) -- (14.6, 3.35) node[right, font=\scriptsize\bfseries] {$t$};
+\node[anchor=east, font=\scriptsize\bfseries, blue!80!black] at (-0.15, 2.55) {Cortes SSIM};
+\node[anchor=east, font=\scriptsize\bfseries, teal!80!black] at (-0.15, 1.45) {Voz Whisper};
+
+% Chunks visuales
+\node[chunkbox, minimum width=4.0cm] (c1) at (2.0, 2.55) {\textit{Chunk} $N-1$};
+\node[chunkbox, fill=blue!14, minimum width=6.4cm] (c2) at (7.2, 2.55) {\textit{Chunk} $N$ (3 fotogramas clave)};
+\node[chunkbox, minimum width=3.8cm] (c3) at (12.3, 2.55) {\textit{Chunk} $N+1$};
+
+% Lineas verticales de corte de Chunk N
+\draw[dashed, blue!70!black] (4.0, 0.95) -- (4.0, 3.35);
+\draw[dashed, blue!70!black] (10.4, 0.95) -- (10.4, 3.35);
+
+% Segmentos Whisper
+\node[speechok, minimum width=3.2cm] (s1) at (3.0, 1.45) {Frase A (solape 0,8\,s $\ge$ 0,2\,s)};
+\node[speechok, minimum width=4.3cm] (s2) at (7.15, 1.45) {Frase B completa dentro de $N$};
+\node[speechno, minimum width=2.8cm] (s3) at (12.05, 1.45) {Frase C (roce 0,1\,s $<$ 0,2\,s)};
+
+% Union en un unico embedding para Chunk N
+\node[embbox, text width=5.1cm] (emb) at (6.8, 0.05) {Fusión temprana del \textit{Chunk} $N$\\3 fotogramas + Frase A + Frase B $\rightarrow$ 1 \textit{embedding}};
+
+\draw[arrow, blue!80!black] (9.80, 2.14) -- (9.80, 0.05) -- (emb.east);
+\draw[arrow, teal!80!black] (s1.south) |- (emb.west);
+\draw[arrow, teal!80!black] (s2.south) -- (7.15, 0.525);
+\end{tikzpicture}
+\end{adjustbox}
+\caption[Alineación temporal de audio y fusión temprana]{Cruce entre cortes visuales y frases de Whisper mediante el umbral de solape de 0,2 segundos para formar un único vector.}
+\label{fig:alineacion_audio_fusion}
+\end{figure}
+
+\subsubsection{Motores intercambiables y estructura almacenada en Qdrant}
+
+La arquitectura no queda atada a un único proveedor de inteligencia artificial. Como muestra la Figura~\ref{fig:arquitectura_multimodelo}, todos los fragmentos ya preparados (tres fotogramas clave y texto alineado) pasan por una capa común que permite alternar entre el servicio en la nube \textit{Gemini Embedding 2} (vectores de 3.072 dimensiones) \cite{gemini_emb2_docs} y dos modelos abiertos ejecutados en local: \textit{Qwen3-VL-Embedding-2B} (2.048 dimensiones, orientado a GPU local o memoria unificada) \cite{qwen3_vl_emb2026} y \textit{EmbeddingGemma 2} (768 dimensiones, ligero para CPU o GPU) \cite{hf_embeddinggemma2}. Cada adaptador formatea la entrada según las necesidades del modelo elegido, recorta el prefijo dimensional deseado mediante \textit{Matryoshka Representation Learning} (MRL) \cite{kusupati2022matryoshka} y renormaliza la longitud del vector antes de guardarlo en una colección aislada de Qdrant. El análisis cuantitativo de memoria, latencia y precisión al comprimir con MRL se detalla más adelante en la Subsección~\ref{subsec:comparativa_backends_locales}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.84\linewidth]{figures/ilustracion_arquitectura_multimodelo.jpg}
+\caption[Arquitectura multimodelo e indexación adaptable]{Flujo de indexación adaptable con corte visual SSIM, alineación de voz Whisper, motor de \textit{embeddings} intercambiable y almacenamiento aislado en Qdrant.}
+\label{fig:arquitectura_multimodelo}
+\end{figure}
+
+Finalmente, la Figura~\ref{fig:esquema_registro_qdrant} detalla la estructura exacta de cada punto almacenado en Qdrant. Cada registro combina un identificador determinista derivado del nombre del vídeo y el índice del bloque (de modo que reindexar un vídeo sobrescribe el registro sin duplicarlo), el vector denso normalizado indexado mediante grafos HNSW por coseno y los metadatos necesarios para enlazar el resultado con el reproductor y la segunda etapa de verificación.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\linewidth}
+\begin{tikzpicture}[
+    box/.style={rectangle, draw=black!65, fill=white, thick, rounded corners=3pt, minimum height=1.75cm, align=left, font=\scriptsize},
+    hdr/.style={rectangle, draw=none, fill=blue!75!black, text=white, font=\scriptsize\bfseries, minimum height=0.52cm, align=center, rounded corners=2pt}
+]
+% Marco exterior del registro Qdrant
+\draw[draw=green!60!black, fill=green!3, very thick, rounded corners=4pt] (-0.25, -0.35) rectangle (14.45, 2.35);
+\node[anchor=north west, font=\scriptsize\bfseries, text=green!45!black] at (0.0, 2.25) {Registro de fragmento almacenado en colección aislada de Qdrant};
+
+% Bloque 1: Identificador
+\node[box, text width=3.55cm, anchor=south west] (idb) at (0.0, 0.0) {
+    \textbf{ID determinista}\\
+    Huella única basada en:\\
+    vídeo + índice de \textit{chunk}\\[2pt]
+    \textit{Evita duplicados al reindexar}
+};
+
+% Bloque 2: Vector denso
+\node[box, fill=blue!4, draw=blue!70!black, text width=4.35cm, anchor=south west] (vecb) at (3.95, 0.0) {
+    \textbf{Vector denso normalizado}\\
+    Dimensión según motor y MRL\\
+    (256d a 3.072d, longitud 1)\\[2pt]
+    \textit{Indexado con grafo HNSW (coseno)}
+};
+
+% Bloque 3: Payload de metadatos
+\node[box, fill=orange!5, draw=orange!75!black, text width=5.3cm, anchor=south west] (payb) at (8.70, 0.0) {
+    \textbf{Metadatos (\textit{payload})}\\
+    $\bullet$ Nombre del vídeo e índice del bloque\\
+    $\bullet$ Instante inicial y final en segundos\\
+    $\bullet$ Transcripción Whisper alineada
+};
+\end{tikzpicture}
+\end{adjustbox}
+\caption[Estructura de un registro almacenado en Qdrant]{Composición de un punto en Qdrant con identificador único, vector denso indexado y metadatos temporales.}
+\label{fig:esquema_registro_qdrant}
+\end{figure}

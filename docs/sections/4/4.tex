@@ -1,12 +1,10 @@
-\section[Configuración Experimental y Prototipo]{Configuración Experimental y Desarrollo del Prototipo}
+\section[Desarrollo del Prototipo]{Desarrollo del Prototipo}
 \label{sec:configuracion_experimental_prototipo}
 
-Esta sección expone los aspectos metodológicos e instrumentales relativos a la implementación del prototipo experimental y la infraestructura de pruebas. Se describe la plataforma de computación, el uso de las APIs de Google Gemini, la base de datos vectorial Qdrant y las salvaguardas arquitectónicas implementadas para operar bajo restricciones de cuota estrictas. A continuación, se detallan las decisiones de ingeniería software aplicadas en los módulos de ingesta, vectorización, reordenación bimodal e interfaz gráfica. Finalmente, se presenta el diseño del arnés de auditoría y trazabilidad (\textit{RunAuditor}) que asegura la total reproducibilidad científica de los resultados empíricos.
+Para validar la arquitectura planteada en el capítulo anterior se construyó una aplicación web interactiva completa. En este capítulo se presentan las herramientas elegidas, el equipo sobre el que se ejecutaron las pruebas, el funcionamiento de cada pantalla de la interfaz y las soluciones prácticas adoptadas frente a las limitaciones reales de cuota y memoria.
 
-\input{sections/4/4_1_entorno_experimental}
-\newpage
+\input{sections/4/4_1_tecnologias_entorno}
 
-\input{sections/4/4_2_implementacion_modulos}
-\newpage
+\input{sections/4/4_2_interfaz_funcionalidades}
 
-\input{sections/4/4_3_trazabilidad_auditoria}
+\input{sections/4/4_3_decisiones_desarrollo}

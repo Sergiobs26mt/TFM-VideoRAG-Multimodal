@@ -1,71 +1,44 @@
 \section{Introducción}
 \label{sec:introduccion}
 
-\subsection{Contexto y Motivación}
-La evolución contemporánea de los sistemas de Recuperación Aumentada por Generación (RAG, por sus siglas en inglés) ha transitado desde arquitecturas puramente textuales hacia paradigmas multimodales capaces de procesar, alinear e interpretar información visual, auditiva y textual dentro de un único espacio semántico continuo \cite{prajwal2025multimodal}. En el ámbito de la recuperación de eventos de interés sobre secuencias de vídeo de larga duración (disciplina denominada en la literatura académica como \textit{Long-form Video Understanding} o \textit{Video RAG}), tanto la investigación científica como el desarrollo industrial han experimentado un avance significativo entre los años 2024 y 2026 \cite{multi_rag2025}. Este progreso responde a la necesidad de identificar, localizar y extraer eventos específicos dentro de archivos de vídeo extensos (tales como la mención de un producto, la aparición de un objeto o un cambio de escena), eliminando la necesidad del visionado manual.
+\subsection{Contexto y planteamiento del problema}
+\label{subsec:contexto_problema}
 
-\subsection{Planteamiento del Problema}
-Históricamente, la arquitectura tradicional para recuperar información en vídeo obligaba a procesar los fotogramas por separado, emplear modelos de transcripción fonética básica para el audio (como Whisper) y extraer texto mediante Reconocimiento Óptico de Caracteres (OCR) para indexarlo todo como texto plano \cite{video_rag2024}. El estado del arte ha demostrado empíricamente que convertir toda la información visual a texto plano genera un cuello de botella informacional y una pérdida severa de contexto temporal, espacial, estructural y emocional, haciendo desaparecer la disposición espacial (\textit{layout}) y las relaciones semánticas entre los objetos visuales \cite{prajwal2025multimodal}. Frente a estas limitaciones, la aparición de modelos de \textit{embeddings} omnimodales permite ingerir texto, vídeo, audio y documentos estructurados (PDF) de forma nativa para proyectarlos en un único vector numérico sin requerir metadatos anotados manualmente \cite{gemini_emb2_docs}.
+El volumen de contenido audiovisual almacenado en empresas, universidades y plataformas digitales crece cada año mucho más rápido que nuestra capacidad para catalogarlo. Clases grabadas, tutoriales técnicos, reuniones de trabajo o archivos documentales acumulan cientos de horas de grabación sin marcas de tiempo ni etiquetas previas. Cuando alguien necesita encontrar el minuto exacto en el que se explica un concepto en pantalla o aparece una escena concreta, avanzar a mano por la barra de reproducción deja de ser práctico.
 
-No obstante, la proyección conjunta de vídeo y audio en espacios vectoriales continuos plantea interrogantes abiertos de investigación: ¿cómo interacciona la pista de voz con el contenido visual cuando existe desacoplamiento temático (\textit{B-roll})? ¿cuánta fidelidad semántica se pierde al truncar representaciones multimodales densas mediante técnicas como \textit{Matryoshka Representation Learning} (MRL)? y ¿cómo evitar falsos positivos derivados de la similitud coseno en búsquedas aproximadas? Este trabajo aborda estas cuestiones de forma empírica y metodológica.
+Durante años, los sistemas de búsqueda sobre vídeo intentaron resolver este problema convirtiendo primero todo el metraje a texto plano. El enfoque habitual consistía en cortar el vídeo en intervalos fijos, transcribir la voz con reconocimiento automático del habla y leer rótulos visibles mediante reconocimiento óptico de caracteres (\textit{OCR}), para indexar después ese texto como si fuera un documento convencional \cite{video_rag2024}. Aunque funciona cuando alguien nombra explícitamente lo que se busca, este esquema fracasa en dos situaciones muy frecuentes. En primer lugar, la imagen contiene información espacial que nunca llega a pronunciarse ni aparece escrita en pantalla, como la estructura de un diagrama, una demostración práctica o una escena de acción. En segundo lugar, en muchos vídeos la pista de audio y la imagen no avanzan al mismo ritmo: un narrador puede estar hablando de una idea general mientras el montaje muestra planos ilustrativos (\textit{B-roll}) cuyo significado es puramente visual \cite{prajwal2025multimodal}.
 
-\subsection{Preguntas de Investigación e Hipótesis}
-\label{subsec:rqs_hipotesis}
+La llegada de modelos de \textit{embeddings} multimodales y arquitecturas de recuperación aumentada por generación aplicadas a vídeo (\textit{Video-RAG}) abre una vía distinta \cite{multi_rag2025}. En lugar de traducir la imagen a palabras por separado, estos modelos proyectan fotogramas, audio y texto en un mismo espacio vectorial continuo, de modo que una consulta escrita pueda compararse directamente con fragmentos de vídeo (\textit{chunks}) sin metadatos manuales. Modelos recientes como \textit{Gemini Embedding 2} en la nube \cite{gemini_emb2_docs} o familias abiertas como \textit{Qwen3-VL-Embedding} y \textit{EmbeddingGemma 2} en local \cite{qwen3_vl_emb2026,hf_embeddinggemma2} permiten además elegir entre máxima capacidad remota o privacidad y bajo coste ejecutando la inferencia en un equipo doméstico.
 
-Para guiar la investigación de manera sistemática, se formulan tres preguntas de investigación (\textit{Research Questions}, RQs) y sus correspondientes hipótesis de partida:
+Sin embargo, llevar estas capacidades a una herramienta fiable todavía plantea retos técnicos concretos. Dividir el vídeo en bloques de duración fija suele partir planos por la mitad y mezclar temas distintos. Indexar vectores de alta dimensión para archivos largos dispara el consumo de memoria, lo que motiva técnicas de compresión sin reentrenamiento como el aprendizaje \textit{Matryoshka} (\textit{MRL}) \cite{kusupati2022matryoshka}. Por último, ordenar resultados únicamente por similitud vectorial produce falsos positivos cuando una consulta combina pistas visuales y habladas o pregunta por algo que no existe en la grabación, por lo que conviene incorporar una segunda etapa de verificación (\textit{reranker}) que confirme si el candidato responde de verdad al usuario.
 
-\begin{enumerate}[label=\textbf{RQ\arabic*:}, wide=0pt, leftmargin=*]
-    \item \textbf{¿En qué medida la fusión temprana de fotogramas clave y transcripción fonética continua alineada dentro de un espacio vectorial denso omnimodal mejora la precisión de recuperación frente a canalizaciones unimodales o desacopladas?}
-    \begin{itemize}[label=$\hookrightarrow$, leftmargin=1.5em]
-        \item \textbf{Hipótesis 1 ($H_1$):} La fusión temprana de imágenes y locución temporalmente alineada en un único embedding reduce el cuello de botella contextual, incrementando de forma medible el \textit{Recall@1} y el \textit{MRR} en contenido con locución sincronizada, mientras que preserva la recuperabilidad de los fragmentos en metraje con audio y vídeo desacoplados (\textit{B-roll}).
-    \end{itemize}
-
-    \item \textbf{¿Cuál es la tasa de degradación de las métricas de recuperación al comprimir el espacio latente de 3072 dimensiones hasta 128 dimensiones mediante \textit{Matryoshka Representation Learning} (MRL)?}
-    \begin{itemize}[label=$\hookrightarrow$, leftmargin=1.5em]
-        \item \textbf{Hipótesis 2 ($H_2$):} El truncamiento dimensional guiado por MRL \cite{kusupati2022matryoshka} retiene más del 90\% del rendimiento original de recuperación (\textit{MRR}, \textit{NDCG@5} y \textit{Hit@1}) en subespacios de hasta 512 dimensiones, permitiendo reducir el consumo de memoria vectorial y acelerar la búsqueda aproximada con un coste métrico mínimo.
-    \end{itemize}
-
-    \item \textbf{¿Cómo contribuye una arquitectura de recuperación en dos etapas (\textit{Retrieval} denso + Reordenación multimodal con LLM) a la erradicación de falsos positivos y a la resolución de consultas complejas?}
-    \begin{itemize}[label=$\hookrightarrow$, leftmargin=1.5em]
-        \item \textbf{Hipótesis 3 ($H_3$):} Un juez bimodal de segunda etapa basado en un modelo fundacional multimodal mitiga los falsos positivos derivados de coincidencias de similitud coseno espurias (alcanzando tasas de rechazo del 100\% en consultas negativas de control) y resuelve eficazmente consultas que combinan texto, imágenes y audio.
-    \end{itemize}
-\end{enumerate}
-
-\subsection{Objetivos del Trabajo Fin de Máster}
+\subsection{Objetivos del trabajo}
 \label{subsec:objetivos}
 
-El \textbf{Objetivo General} de este trabajo consiste en: \textit{Diseñar, formalizar, implementar y evaluar empíricamente una arquitectura de recuperación de información multimedia basada en vectorización omnimodal y reordenación bimodal, demostrando su viabilidad técnica, precisión y eficiencia en la localización temporal de eventos sobre secuencias de vídeo de larga duración sin metadatos previos.}
+El objetivo general de este Trabajo Fin de Máster es diseñar, construir y evaluar un prototipo completo de búsqueda semántica multimodal en vídeo sin etiquetado previo, capaz de localizar el instante exacto de un evento mediante consultas en lenguaje natural y de ejecutarse tanto con modelos en la nube como con modelos locales en un portátil convencional.
 
-Para alcanzar este fin, se definen cinco \textbf{Objetivos Específicos}:
-\begin{enumerate}[label=\textbf{OE\arabic*:}, wide=0pt, leftmargin=*]
-    \item \textbf{Analizar el estado del arte} tecnológico y los fundamentos matemáticos de los espacios vectoriales multimodales, los modelos fundacionales omnimodales y las técnicas de fragmentación temporal para \textit{Video-RAG}.
-    \item \textbf{Formalizar la metodología y arquitectura} del sistema, definiendo la fragmentación adaptativa por planos visuales (SSIM), la alineación temporal forzada de locución fonética (Whisper) y la proyección multimodal temprana.
-    \item \textbf{Desarrollar un prototipo experimental (PoC)} funcional, desacoplado e instrumentado con trazabilidad integral (\textit{RunAuditor}), estructurado en torno al protocolo común \texttt{MultimodalVectorizer} (\texttt{base.py}), truncamiento \texttt{mrl.py}, factoría \texttt{factory.py} y adaptadores específicos para API Cloud (\textit{Gemini Embedding 2}) e inferencia local acelerada en \texttt{bfloat16} sobre Metal MPS (\texttt{LocalMultimodalVectorizer} en \texttt{local\_vectorizer.py} para \textit{Qwen3-VL-Embedding-2B} y \textit{EmbeddingGemma 2}), junto con almacenamiento aislado en \textit{Qdrant} y verificación de segunda etapa con \textit{Gemini 3.5 Flash Lite}.
-    \item \textbf{Ejecutar un plan de evaluación empírica riguroso}, analizando la ablación multimodal (visual vs. audio-visual), la compresión dimensional MRL en cada motor ($\{3072, 1536, 768\}$ en Gemini, $\{2048, 1536, 768\}$ en Qwen3-VL-2B y $\{768, 512, 256\}$ en EmbeddingGemma 2), la comparativa sistemática Cloud frente a modelos abiertos locales, y el comportamiento ante consultas multi-objetivo y negativas de control.
-    \item \textbf{Evaluar la viabilidad computacional y costes}, midiendo latencias de indexación y búsqueda, consumo de cuota de inferencia y escalabilidad para la transferencia a entornos productivos y líneas de investigación futuras.
+Para concretar este propósito, el proyecto se articula en cinco objetivos específicos:
+
+\begin{enumerate}[label=\textbf{OE\arabic*.}, leftmargin=*, itemsep=2pt, topsep=3pt]
+    \item Analizar el estado del arte en recuperación multimodal sobre vídeo, representación conjunta, segmentación adaptativa y compresión vectorial \textit{MRL}, identificando las carencias de los flujos unimodales.
+    \item Diseñar una arquitectura modular en dos etapas que combine detección de cambios de escena, fotogramas informativos, transcripción local alineada de audio, base vectorial y verificación bimodal.
+    \item Implementar un prototipo funcional con interfaz web interactiva que permita indexar vídeos, buscar momentos concretos con salto directo en el reproductor, intercambiar tres motores (nube y local) y registrar métricas.
+    \item Construir un conjunto de datos etiquetado (\textit{ground truth}) que cubra contenido técnico con voz sincronizada y metraje documental visual, con consultas simples, multi-objetivo y negativas de control.
+    \item Medir empíricamente la aportación de la fusión audio-visual y del verificador de segunda etapa, el efecto del recorte \textit{MRL} y la viabilidad real de los modelos locales en un portátil convencional.
 \end{enumerate}
 
-\subsection{Contribuciones Principales}
-\label{subsec:contribuciones}
+De forma complementaria, la experimentación responde directamente a tres preguntas prácticas: cuánto mejora la localización al combinar voz e imagen y verificar candidatos; cuánta memoria se ahorra con \textit{MRL} sin perder precisión; y si los modelos locales compiten con una API comercial sin GPU externa.
 
-Las principales contribuciones científicas y metodológicas de esta investigación se resumen en:
-\begin{itemize}
-    \item \textbf{Metodología de Fusión Temprana Audio-Visual:} Integración de planos visuales clave extraídos por similitud estructural (SSIM) con locución transcrita y alineada temporalmente, empaquetados en una única llamada de vectorización omnimodal.
-    \item \textbf{Estudio Empírico de Ablación MRL en Vídeo:} Evaluación sistemática del comportamiento de representaciones Matryoshka implementadas en \texttt{mrl.py} sobre \textit{Gemini Embedding 2} ($3072, 1536, 768$), \textit{Qwen3-VL-Embedding-2B} ($2048, 1536, 768$) y \textit{EmbeddingGemma 2} ($768, 512, 256$), analizando el compromiso entre precisión y ahorro de memoria.
-    \item \textbf{Arquitectura de Recuperación y Verificación Bimodal en Dos Etapas:} Mecanismo de reordenación asistido por un modelo de lenguaje multimodal que combina collages visuales y transcripciones para desambiguar candidatos y erradicar falsos positivos.
-    \item \textbf{Arnés Experimental Reproducible y Conjunto de Datos Anotado:} Banco de pruebas automatizado con métricas objetivas de Information Retrieval y trazabilidad completa de cada ejecución para auditoría experimental.
-    \item \textbf{Comparativa Empírica Multi-Backend (Cloud vs. Open-Weights vs. Edge):} Arquitectura extensible mediante el protocolo \texttt{MultimodalVectorizer} (\texttt{base.py}), la factoría \texttt{factory.py} y el adaptador local \texttt{local\_vectorizer.py} (\texttt{bfloat16} sobre Apple Silicon MPS), contrastando precisión semántica, latencia y huella de memoria entre \textit{Gemini Embedding 2}, \textit{Qwen3-VL-Embedding-2B} y \textit{EmbeddingGemma 2} bajo colecciones Qdrant aisladas.
-\end{itemize}
-
-\subsection{Estructura del Documento}
+\subsection{Estructura de la memoria}
 \label{subsec:estructura_memoria}
 
-La presente memoria se organiza en seis secciones:
-\begin{itemize}
-    \item \textbf{Sección \ref{sec:introduccion} (Introducción):} Presenta el contexto, motivación, preguntas de investigación, hipótesis, objetivos y contribuciones del trabajo.
-    \item \textbf{Sección \ref{sec:revision_literatura} (Revisión de la Literatura):} Examina los fundamentos matemáticos de los embeddings, la taxonomía de modelos omnimodales, arquitecturas \textit{Video-RAG}, técnicas de fragmentación temporal y métricas de evaluación.
-    \item \textbf{Sección 3 (Metodología y Propuesta Arquitectónica):} Formaliza matemáticamente el espacio latente multimodal, la ingesta adaptativa y el proceso de recuperación y verificación en dos etapas.
-    \item \textbf{Sección 4 (Configuración Experimental y Prototipo):} Detalla el banco de pruebas experimental, la implementación del prototipo y el arnés de observabilidad y trazabilidad.
-    \item \textbf{Sección 5 (Resultados Experimentales y Discusión Crítica):} Expone y analiza cuantitativamente los resultados de los estudios de ablación (audio-visual y dimensional MRL), las consultas complejas, los costes computacionales y la comparativa empírica entre la API Cloud y los modelos locales abiertos (\textit{Qwen3-VL-2B} y \textit{EmbeddingGemma 2}).
-    \item \textbf{Sección 6 (Conclusiones y Trabajo Futuro):} Contrasta los resultados contra las hipótesis de partida, expone las lecciones aprendidas y propone líneas de investigación futuras.
+Antes del primer capítulo se incluye un glosario breve con la definición de los términos técnicos y acrónimos habituales del documento. A partir de esta base, la memoria se organiza en seis capítulos:
+
+\begin{itemize}[leftmargin=*, itemsep=2pt, topsep=3pt]
+    \item El \textbf{Capítulo~\ref{sec:introduccion} (Introducción)} presenta el problema de la búsqueda en vídeos largos sin metadatos, justifica el enfoque multimodal y fija los objetivos del trabajo.
+    \item El \textbf{Capítulo~\ref{sec:revision_literatura} (Estado del Arte y Marco Teórico)} explica los espacios vectoriales multimodales y \textit{MRL}, repasa los modelos actuales en nube y local, y describe la búsqueda en dos etapas y el \textit{chunking} adaptativo.
+    \item El \textbf{Capítulo~\ref{sec:metodologia_arquitectura} (Metodología y Arquitectura)} detalla paso a paso el flujo completo del sistema propuesto, desde la partición por escenas hasta el almacenamiento en \textit{Qdrant} y la verificación final.
+    \item El \textbf{Capítulo~\ref{sec:configuracion_experimental_prototipo} (Desarrollo del Prototipo)} muestra la implementación práctica, las tecnologías empleadas, las pantallas de la interfaz web y las decisiones de ingeniería para un portátil de consumo.
+    \item El \textbf{Capítulo~\ref{sec:resultados_experimentales_discusion} (Caso de Estudio y Resultados)} describe el \textit{dataset} etiquetado, ilustra el sistema con ejemplos reales y analiza las ablaciones, la compresión \textit{MRL} y la comparativa nube frente a local.
+    \item El \textbf{Capítulo~\ref{sec:conclusiones_trabajo_futuro} (Conclusiones y Trabajo Futuro)} sintetiza los hallazgos frente a los objetivos marcados, expone las limitaciones actuales y plantea líneas futuras concretas.
 \end{itemize}

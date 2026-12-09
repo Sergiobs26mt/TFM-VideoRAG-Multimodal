@@ -1,0 +1,54 @@
+\subsection{Ecosistema de modelos actuales: Nube frente a ejecución local}
+\label{subsec:ecosistema_modelos}
+
+La forma de generar representaciones vectoriales sobre contenido audiovisual ha cambiado rápidamente en los últimos años. Los primeros modelos multimodales populares, como \textit{CLIP} \cite{radford2021clip}, aprendieron a alinear texto con imágenes estáticas mediante entrenamiento contrastivo, y propuestas posteriores como \textit{ImageBind} \cite{girdhar2023imagebind} ampliaron ese puente a otras señales como el audio. Aunque supusieron un gran salto respecto al OCR clásico, requerían adaptar el vídeo fotograma a fotograma o combinar varios modelos separados.
+
+En el estado del arte actual conviven modelos \textbf{omnimodales nativos} que reciben texto, imágenes, audio y fragmentos de vídeo dentro de una misma arquitectura unificada \cite{gemini_emb2_docs, qwen3_vl_emb2026}. La Figura~\ref{fig:evolucion_modelos} resume esta transición en tres etapas.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\linewidth}
+\begin{tikzpicture}[
+    era/.style={rectangle, draw=blue!75!black, fill=blue!6, thick, text width=4.0cm, minimum height=1.8cm, align=center, font=\scriptsize, rounded corners=3pt},
+    cur/.style={rectangle, draw=green!60!black, fill=green!10, very thick, text width=4.5cm, minimum height=1.8cm, align=center, font=\scriptsize, rounded corners=3pt},
+    arrow/.style={-stealth, very thick, draw=black!75}
+]
+\node[era] (e1) at (0.0, 0) {\textbf{1. Traducción a texto}\\(OCR + transcripción)\\[3pt]Convierte imagen y voz a texto plano. Pierde el contexto visual.};
+\node[era] (e2) at (5.1, 0) {\textbf{2. Modelos alineados}\\(CLIP / ImageBind)\\[3pt]Conectan imagen fija, audio y texto; tratan el vídeo de forma indirecta.};
+\node[cur] (e3) at (10.5, 0) {\textbf{3. Omnimodales nativos}\\(Gemini 2 / Qwen3-VL / Gemma 2)\\[3pt]Proyectan texto, imagen, audio y vídeo en un mismo espacio con MRL.};
+
+\draw[arrow] (e1) -- (e2);
+\draw[arrow] (e2) -- (e3);
+\end{tikzpicture}
+\end{adjustbox}
+\caption[Evolución desde OCR hasta modelos omnimodales nativos]{Tres etapas de evolución en la representación vectorial de vídeo para búsqueda semántica.}
+\label{fig:evolucion_modelos}
+\end{figure}
+
+Hoy el ecosistema se divide en dos opciones de despliegue muy claras: las APIs comerciales en la nube y los modelos de pesos abiertos (\textit{open-weights}) ejecutables en hardware propio. Las APIs en la nube simplifican la puesta en marcha porque delegan todo el cómputo en servidores externos y no exigen tarjeta gráfica local, aunque imponen límites de cuota diarios, latencia de red, costes variables por volumen y el envío de los archivos a terceros \cite{gemini_emb2_docs}.
+
+Por su parte, los modelos abiertos disponibles en repositorios como Hugging Face han recortado de forma notable la distancia de precisión respecto a la nube y permiten trabajar sin costes por petición ni pérdida de privacidad en ordenadores locales \cite{qwen3_vl_emb2026, hf_train_multimodal2026}. Su principal reto reside en ajustar el tamaño del modelo a la memoria disponible en equipos de consumo, donde arquitecturas compactas entre 700 millones y 2.000 millones de parámetros resultan mucho más viables que variantes mayores pensadas para servidor. En este terreno también han surgido propuestas especializadas en documentos visuales como \textit{ColQwen} o sistemas orientados a entornos con pocos recursos como \textit{Multi-RAG} \cite{multi_rag2025}.
+
+Dentro de este panorama actual destacan los tres modelos de vectorización que sirven de referencia en el trabajo: \textbf{Gemini Embedding 2} en la nube \cite{gemini_emb2_docs}, \textbf{Qwen3-VL-Embedding-2B} como modelo abierto de propósito general para visión y lenguaje \cite{qwen3_vl_emb2026, hf_qwen3_2b}, y \textbf{EmbeddingGemma 2} como alternativa ligera pensada para ordenadores personales o dispositivos en el borde (\textit{edge}) \cite{hf_embeddinggemma2}. El Cuadro~\ref{tab:comparativa_modelos_actuales} sintetiza sus características técnicas principales.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.28}
+\setlength{\tabcolsep}{4pt}
+\caption[Comparativa de los tres modelos multimodales de referencia]{Características principales de los motores de \textit{embeddings} comparados en este trabajo.}
+\label{tab:comparativa_modelos_actuales}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{3.10cm} >{\centering\arraybackslash}p{1.80cm} >{\centering\arraybackslash}p{2.10cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Modelo} & \textbf{Despliegue} & \textbf{Dimensiones MRL} & \textbf{Ventaja principal} & \textbf{Limitación principal} \\
+\midrule
+Gemini Embedding 2 & Nube (API) & 3.072 / 1.536 / 768 & Sin consumo de GPU local y muy sólido en discurso técnico. & Latencia de red y sujeto a cuotas de uso. \\
+\addlinespace[4pt]
+Qwen3-VL-Embedding-2B & Local (2B, abierto) & 2.048 / 1.536 / 768 & Privacidad total y gran comprensión visual sin cuotas. & Exige unos 4,7\,GB de memoria gráfica. \\
+\addlinespace[4pt]
+EmbeddingGemma 2 & Local (740M, abierto) & 768 / 512 / 256 & Respuestas muy rápidas y bajo consumo de memoria. & Menor capacidad en escenas complejas que modelos mayores. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\FloatBarrier

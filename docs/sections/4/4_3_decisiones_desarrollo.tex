@@ -1,0 +1,20 @@
+\subsection{Decisiones prácticas de desarrollo}
+\label{subsec:decisiones_desarrollo}
+
+Al pasar del diseño teórico al prototipo real aparecieron tres cuellos de botella operativos relacionados con los límites de la nube, la memoria del portátil y la convivencia de varios modelos. Resolverlos resultó necesario para que la aplicación funcionase de forma estable durante las sesiones de prueba.
+
+\subsubsection{Límites de la API gratuita}
+
+La capa gratuita de Google Gemini impone topes estrictos de 100 peticiones por minuto, 30.000 tokens por minuto y 1.000 peticiones diarias \cite{gemini_emb2_docs}. Al principio, indexar un vídeo largo de golpe provocaba errores de saturación que abortaban el proceso a mitad de camino. Para evitarlo, todas las llamadas a la nube incorporan reintentos automáticos con pausas crecientes entre intentos y un límite de tres peticiones simultáneas en el envío de fragmentos. Además, antes de vectorizar un vídeo, la aplicación comprueba que no supere un tope de seguridad de 800 fragmentos; si lo excede, detiene el proceso antes de gastar la cuota diaria en un solo archivo.
+
+\subsubsection{Gestión de memoria en local (16 GB)}
+
+Ejecutar modelos locales de visión y lenguaje en un equipo con 16\,GB de memoria unificada obliga a evitar que varios modelos pesados coincidan cargados a la vez. Si Whisper permanece en memoria mientras se carga el motor visual de 2.000 millones de parámetros, el consumo crece hasta frenar el ordenador. Por ese motivo, el prototipo mantiene un único modelo local activo en cada momento: tras terminar la transcripción de audio libera por completo Whisper antes de cargar el vectorizador, descarga el modelo anterior en cuanto el usuario cambia de motor en la barra lateral y procesa los fragmentos de uno en uno para mantener estable el uso de GPU.
+
+\subsubsection{Aislamiento de índices en Qdrant}
+
+Cada modelo genera vectores de tamaño distinto y en espacios incompatibles entre sí, por lo que mezclar en una misma tabla vectores de Gemini, Qwen3-VL y EmbeddingGemma 2 invalidaría las búsquedas. Para permitir el cambio inmediato entre motores desde la interfaz, Qdrant guarda cada combinación de modelo y dimensión Matryoshka en una colección separada. Gracias a este aislamiento, el usuario puede comparar en segundos los resultados de tres modelos y varias resoluciones MRL sobre el mismo vídeo sin borrar índices anteriores ni repetir el coste de indexación.
+
+\subsubsection{Pruebas automatizadas y calidad de software}
+
+Para evitar regresiones al modificar los motores o la interfaz, el prototipo cuenta con una batería automatizada de 246 pruebas unitarias rápidas junto con pruebas completas de extremo a extremo. Esta verificación cubre la segmentación de escenas, la alineación temporal de transcripciones, las consultas multimodales combinadas y el intercambio entre motores nube y locales, junto con comprobaciones automáticas de formato y calidad del código antes de cada cambio relevante.

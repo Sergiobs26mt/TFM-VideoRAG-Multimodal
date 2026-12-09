@@ -1,0 +1,451 @@
+\subsection{Compresión de vectores (MRL) y comparativa Cloud vs. Local}
+\label{subsec:comparativa_backends_locales}
+
+Una vez validada la precisión de la arquitectura bimodal, queda comprobar dos aspectos decisivos para su despliegue real: cuánto se pueden encoger los vectores sin estropear las búsquedas y cómo rinden los modelos locales frente a la nube.
+
+\subsubsection{Compresión de vectores con \textit{Matryoshka Representation Learning}}
+
+Para comprobar el efecto del recorte MRL sobre \textit{Gemini Embedding 2}, se indexaron los mismos 164 fragmentos en su tamaño completo (3.072 dimensiones) y se redujeron a la mitad (1.536) y a una cuarta parte (768). Como recortar las últimas coordenadas reduce la longitud del vector, el sistema vuelve a normalizar cada vector recortado antes de guardarlo en Qdrant para que las comparaciones por coseno sigan siendo válidas.
+
+La Figura~\ref{fig:grafica_compromiso_mrl} resume el equilibrio entre calidad de búsqueda, memoria y velocidad. Bajar de 3.072 a 768 dimensiones ahorra un 75\% de memoria (de 12 KB a 3 KB por fragmento) y acelera la búsqueda en Qdrant un 44,4\% (de 1,14 ms a 0,64 ms), reteniendo el 98,8\% del \textit{Recall@1} inicial (79,4\% frente a 78,4\%, diferencia estadísticamente nula) e incluso mejorando ligeramente el \textit{Recall@5} hasta el 99,0\% al limpiar variaciones finas de fondo en pantallas de código estáticas. En el tutorial de Python, este recorte deja intacto el \textit{Recall@1} en el 85,7\% (48 de 56 consultas, con un 94,6\% conservando exactamente el mismo puesto) y eleva el \textit{Recall@5} del 94,6\% al 98,2\%. Descartar las últimas coordenadas atenúa el ruido de fondo del editor estático y rescata dos consultas concretas que quedaban fuera en dimensión nativa: el símbolo de llaves tachado con una cruz roja y la salida en consola de \texttt{range(5)}.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\linewidth}
+\begin{tikzpicture}
+% Cuadrante 1: Métricas de Recuperación (Recall)
+\begin{scope}
+\draw[-stealth, thick, black!70] (0,0) -- (5.5,0);
+\draw[-stealth, thick, black!70] (0,0) -- (0,3.95) node[above=2pt, font=\scriptsize\bfseries] {Porcentaje (\%)};
+
+\foreach \y/\label in {0.6/75\%, 1.8/85\%, 3.0/95\%, 3.6/100\%} {
+    \draw[gray!30, thin] (0,\y) -- (5.2,\y);
+    \node[left=2pt, font=\tiny] at (0,\y) {\label};
+}
+
+\node[below=3pt, font=\scriptsize\bfseries] at (1.0,0) {768};
+\node[below=3pt, font=\scriptsize\bfseries] at (2.7,0) {1.536};
+\node[below=3pt, font=\scriptsize\bfseries] at (4.4,0) {3.072};
+\node[below=16pt, font=\scriptsize\bfseries] at (2.7,0) {Dimensión};
+
+% Curva Recall@5 Global: 99.0% (3.48), 98.0% (3.36), 97.1% (3.25)
+\draw[very thick, green!60!black] (1.0, 3.48) -- (2.7, 3.36) -- (4.4, 3.25);
+\foreach \x/\y in {1.0/3.48, 2.7/3.36, 4.4/3.25} {
+    \fill[green!60!black] (\x,\y) circle (2.2pt);
+}
+\node[above=3pt, font=\tiny\bfseries, green!55!black] at (1.0, 3.48) {R@5: 99,0\%};
+\node[above=3pt, font=\tiny\bfseries, green!55!black] at (4.4, 3.25) {97,1\%};
+
+% Curva Recall@3 Global: 94.1% (2.89), 93.1% (2.77), 93.1% (2.77)
+\draw[thick, blue!80!black] (1.0, 2.89) -- (2.7, 2.77) -- (4.4, 2.77);
+\foreach \x/\y in {1.0/2.89, 2.7/2.77, 4.4/2.77} {
+    \node[fill=blue!80!black, minimum size=3.8pt, inner sep=0pt] at (\x,\y) {};
+}
+\node[below=3pt, font=\tiny\bfseries, blue!80!black] at (1.0, 2.89) {R@3: 94,1\%};
+\node[below=3pt, font=\tiny\bfseries, blue!80!black] at (4.4, 2.77) {93,1\%};
+
+% Curva Recall@1 Global: 78.4% (1.01), 78.4% (1.01), 79.4% (1.13)
+\draw[very thick, red!80!black] (1.0, 1.01) -- (2.7, 1.01) -- (4.4, 1.13);
+\foreach \x/\y in {1.0/1.01, 2.7/1.01, 4.4/1.13} {
+    \node[regular polygon, regular polygon sides=3, fill=red!80!black, minimum size=4.8pt, inner sep=0pt] at (\x,\y) {};
+}
+\node[below=3pt, font=\tiny\bfseries, red!80!black] at (1.0, 1.01) {R@1: 78,4\%};
+\node[above=3pt, font=\tiny\bfseries, red!80!black] at (4.4, 1.13) {79,4\%};
+
+\node[font=\footnotesize\bfseries, align=center] at (2.7, 4.95) {(a) Precisión en Qdrant (102 consultas)\\[-1pt]{\scriptsize\normalfont\textit{(Retención de R@1 del 98,8\%)}}};
+\end{scope}
+
+% Cuadrante 2: Eficiencia (Ahorro Memoria y Latencia)
+\begin{scope}[xshift=7.8cm]
+\draw[-stealth, thick, black!70] (0,0) -- (5.4,0);
+\draw[-stealth, thick, blue!75!black] (0,0) -- (0,3.95) node[above=2pt, font=\scriptsize\bfseries, blue!75!black] {Ahorro RAM (\%)};
+\draw[-stealth, thick, orange!80!black] (5.4,0) -- (5.4,3.95) node[above=2pt, font=\scriptsize\bfseries, orange!80!black] {Latencia (ms)};
+
+\foreach \y/\label in {0.9/25\%, 1.8/50\%, 2.7/75\%, 3.6/100\%} {
+    \draw[gray!30, thin] (0,\y) -- (5.4,\y);
+    \node[left=2pt, font=\tiny, blue!75!black] at (0,\y) {\label};
+}
+
+\foreach \y/\label in {1.2/0{,}40, 2.4/0{,}80, 3.6/1{,}20} {
+    \draw[orange!70!black, thin] (5.32,\y) -- (5.4,\y);
+    \node[right=2pt, font=\tiny, orange!80!black] at (5.4,\y) {\label};
+}
+
+\node[below=3pt, font=\scriptsize\bfseries] at (1.0,0) {768};
+\node[below=3pt, font=\scriptsize\bfseries] at (2.7,0) {1.536};
+\node[below=3pt, font=\scriptsize\bfseries] at (4.4,0) {3.072};
+\node[below=16pt, font=\scriptsize\bfseries] at (2.7,0) {Dimensión};
+
+\fill[blue!20, draw=blue!80!black] (0.42, 0) rectangle (1.58, 2.70);
+\node[font=\tiny\bfseries, blue!90!black] at (1.0, 0.45) {-75\% RAM};
+
+\fill[blue!20, draw=blue!80!black] (2.12, 0) rectangle (3.28, 1.80);
+\node[font=\tiny\bfseries, blue!90!black] at (2.7, 0.45) {-50\% RAM};
+
+\fill[blue!10, draw=blue!50!black] (3.82, 0) rectangle (4.98, 0.05);
+\node[above=2pt, font=\tiny, text=gray!80!black] at (4.4, 0.08) {Base};
+
+\draw[very thick, orange!85!black] (1.0, 1.91) -- (2.7, 2.30) -- (4.4, 3.43);
+\foreach \x/\y in {1.0/1.91, 2.7/2.30, 4.4/3.43} {
+    \node[diamond, fill=orange!85!black, minimum size=5pt, inner sep=0pt] at (\x,\y) {};
+}
+\node[below=4pt, font=\tiny\bfseries, orange!75!black] at (1.0, 1.91) {0,64\,ms};
+\node[above=4pt, font=\tiny\bfseries, orange!75!black, fill=white, inner sep=1pt] at (2.7, 2.30) {0,77\,ms};
+\node[left=4pt, font=\tiny\bfseries, orange!75!black, fill=white, inner sep=1pt] at (4.4, 3.43) {1,14\,ms};
+
+\node[font=\footnotesize\bfseries, align=center] at (2.7, 4.95) {(b) Eficiencia de recursos\\[-1pt]{\scriptsize\normalfont\textit{(Ahorro de RAM y tiempo de consulta)}}};
+\end{scope}
+\end{tikzpicture}
+\end{adjustbox}
+\caption[Compromiso entre precisión, memoria y latencia con MRL]{Impacto de recortar los vectores de Gemini Embedding 2 sobre la precisión de búsqueda, el consumo de RAM y la latencia en Qdrant.}
+\label{fig:grafica_compromiso_mrl}
+\end{figure}
+
+El Cuadro~\ref{tab:escalabilidad_memoria_mrl} proyecta este ahorro sobre archivos audiovisuales mucho mayores: un millón de fragmentos (equivalentes a unas 833 horas de vídeo) pasan de ocupar 11,44\,GB de memoria en dimensión nativa a caber en apenas 2,86\,GB a 768 dimensiones, lo que permite alojar catálogos amplios en un servidor convencional.
+
+\begin{table}[htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4.5pt}
+\caption[Proyección de memoria vectorial según volumen y dimensión MRL]{Memoria RAM estimada para los índices vectoriales según el tamaño del catálogo audiovisual.}
+\label{tab:escalabilidad_memoria_mrl}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}X r r r r r}
+\toprule
+\textbf{Escala del catálogo} & \textbf{Fragmentos} & \textbf{Duración aprox.} & \textbf{3.072d} & \textbf{1.536d} & \textbf{768d (-75\%)} \\
+\midrule
+Banco de pruebas actual & 164 & 8,1 min & 1,92\,MB & 0,96\,MB & \textbf{0,48\,MB} \\
+Curso o documental & 10.000 & 8,3 horas & 117,19\,MB & 58,59\,MB & \textbf{29,30\,MB} \\
+Archivo departamental & 100.000 & 83,3 horas & 1,14\,GB & 585,94\,MB & \textbf{292,97\,MB} \\
+Plataforma corporativa & 1.000.000 & 833,3 horas & 11,44\,GB & 5,72\,GB & \textbf{2,86\,GB} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{Comparativa Cloud vs. Local en Apple Silicon}
+
+Para evaluar la viabilidad de ejecutar el sistema sin depender de la nube en la primera etapa, se compararon de forma controlada el modelo comercial \textit{Gemini Embedding 2} frente a dos motores abiertos ejecutados en local sobre el MacBook M3 de 16\,GB: \textit{Qwen3-VL-Embedding-2B} y \textit{EmbeddingGemma 2}. La variante mayor de Qwen (8.000 millones de parámetros) quedó descartada porque superaba los 16\,GB de memoria unificada al convivir con macOS y Whisper. Los modelos locales se ejecutaron con precisión reducida de 16 bits sobre Metal para evitar desbordamientos numéricos sin disparar el consumo de memoria.
+
+Las Figuras~\ref{fig:backends_barras_interdominio},~\ref{fig:backends_curvas_mrl} y~\ref{fig:backends_tradeoff_latencia_memoria} muestran la precisión por tipo de vídeo, las curvas de compresión MRL en los tres motores y el reparto entre latencia y consumo de memoria. El Cuadro~\ref{tab:resumen_cloud_vs_local} reúne las cifras principales de las configuraciones nativas.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\linewidth}
+\begin{tikzpicture}
+% Panel (a): python_tutorial.mp4
+\begin{scope}
+\draw[-stealth, thick, black!70] (0,0) -- (6.1,0);
+\draw[-stealth, thick, black!70] (0,0) -- (0,3.95) node[above=2pt, font=\scriptsize\bfseries] {Puntuación (\%)};
+
+\foreach \y/\lab in {0.0/60, 0.9/70, 1.8/80, 2.7/90, 3.6/100} {
+    \draw[gray!25, thin] (0,\y) -- (5.9,\y);
+    \node[left=2pt, font=\tiny] at (0,\y) {\lab};
+}
+
+\fill[teal!75!black]    (0.45,0) rectangle (0.75,2.314);
+\fill[orange!85!black]  (0.79,0) rectangle (1.09,1.350);
+\fill[purple!75!black]  (1.13,0) rectangle (1.43,1.511);
+\node[above=1pt, font=\tiny\bfseries, teal!75!black] at (0.60,2.314) {85,7};
+
+\fill[teal!75!black]    (1.85,0) rectangle (2.15,3.118);
+\fill[orange!85!black]  (2.19,0) rectangle (2.49,3.118);
+\fill[purple!75!black]  (2.53,0) rectangle (2.83,3.279);
+\node[above=1pt, font=\tiny\bfseries, purple!75!black] at (2.68,3.279) {96,4};
+
+\fill[teal!75!black]    (3.25,0) rectangle (3.55,2.676);
+\fill[orange!85!black]  (3.59,0) rectangle (3.89,2.060);
+\fill[purple!75!black]  (3.93,0) rectangle (4.23,2.261);
+\node[above=1pt, font=\tiny\bfseries, teal!75!black] at (3.40,2.676) {89,7};
+
+\fill[teal!75!black]    (4.65,0) rectangle (4.95,2.288);
+\fill[orange!85!black]  (4.99,0) rectangle (5.29,1.550);
+\fill[purple!75!black]  (5.33,0) rectangle (5.63,1.825);
+\node[above=1pt, font=\tiny\bfseries, teal!75!black] at (4.80,2.288) {85,4};
+
+\node[below=3pt, font=\tiny\bfseries] at (0.94,0) {R@1};
+\node[below=3pt, font=\tiny\bfseries] at (2.34,0) {R@5};
+\node[below=3pt, font=\tiny\bfseries] at (3.74,0) {MRR$\times$100};
+\node[below=3pt, font=\tiny\bfseries] at (5.14,0) {Multi-obj.};
+
+\node[font=\footnotesize\bfseries, align=center] at (2.95,4.85) {(a) Tutorial técnico con locución\\[-1pt]{\scriptsize\normalfont(56 literales + 10 multi-objetivo)}};
+\end{scope}
+
+% Panel (b): animals.mp4
+\begin{scope}[xshift=7.6cm]
+\draw[-stealth, thick, black!70] (0,0) -- (6.1,0);
+\draw[-stealth, thick, black!70] (0,0) -- (0,3.95) node[above=2pt, font=\scriptsize\bfseries] {Puntuación (\%)};
+
+\foreach \y/\lab in {0.0/60, 0.9/70, 1.8/80, 2.7/90, 3.6/100} {
+    \draw[gray!25, thin] (0,\y) -- (5.9,\y);
+    \node[left=2pt, font=\tiny] at (0,\y) {\lab};
+}
+
+\fill[teal!75!black]    (0.45,0) rectangle (0.75,1.057);
+\fill[orange!85!black]  (0.79,0) rectangle (1.09,1.643);
+\fill[purple!75!black]  (1.13,0) rectangle (1.43,1.057);
+\node[above=1pt, font=\tiny\bfseries, orange!80!black] at (0.94,1.643) {78,3};
+
+\fill[teal!75!black]    (1.85,0) rectangle (2.15,3.600);
+\fill[orange!85!black]  (2.19,0) rectangle (2.49,3.405);
+\fill[purple!75!black]  (2.53,0) rectangle (2.83,3.405);
+\node[above=1pt, font=\tiny\bfseries, teal!75!black] at (2.00,3.600) {100};
+
+\fill[teal!75!black]    (3.25,0) rectangle (3.55,2.107);
+\fill[orange!85!black]  (3.59,0) rectangle (3.89,2.410);
+\fill[purple!75!black]  (3.93,0) rectangle (4.23,2.015);
+\node[above=1pt, font=\tiny\bfseries, orange!80!black] at (3.74,2.410) {86,8};
+
+\fill[teal!75!black]    (4.65,0) rectangle (4.95,1.340);
+\fill[orange!85!black]  (4.99,0) rectangle (5.29,1.714);
+\fill[purple!75!black]  (5.33,0) rectangle (5.63,1.911);
+\node[above=1pt, font=\tiny\bfseries, purple!75!black] at (5.48,1.911) {81,2};
+
+\node[below=3pt, font=\tiny\bfseries] at (0.94,0) {R@1};
+\node[below=3pt, font=\tiny\bfseries] at (2.34,0) {R@5};
+\node[below=3pt, font=\tiny\bfseries] at (3.74,0) {MRR$\times$100};
+\node[below=3pt, font=\tiny\bfseries] at (5.14,0) {Multi-obj.};
+
+\node[font=\footnotesize\bfseries, align=center] at (2.95,4.85) {(b) Documental con \textit{B-roll} visual\\[-1pt]{\scriptsize\normalfont(46 literales + 10 multi-objetivo)}};
+\end{scope}
+
+% Leyenda compartida
+\begin{scope}[yshift=-1.05cm, xshift=0.15cm]
+\fill[teal!75!black]   (0.0,0) rectangle (0.32,0.21);
+\node[right=3pt, font=\fontsize{6.5}{7.5}\selectfont] at (0.32,0.105) {Gemini Embedding 2 (3.072d, nube)};
+\fill[orange!85!black] (4.70,0) rectangle (5.02,0.21);
+\node[right=3pt, font=\fontsize{6.5}{7.5}\selectfont] at (5.02,0.105) {Qwen3-VL-2B (2.048d, local)};
+\fill[purple!75!black] (8.90,0) rectangle (9.22,0.21);
+\node[right=3pt, font=\fontsize{6.5}{7.5}\selectfont] at (9.22,0.105) {EmbeddingGemma 2 (768d, local)};
+\end{scope}
+\end{tikzpicture}
+\end{adjustbox}
+\caption[Precisión por dominio entre nube y modelos locales]{Comparativa de rendimiento en Etapa 1 según el tipo de vídeo para las configuraciones nativas.}
+\label{fig:backends_barras_interdominio}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\linewidth}
+\begin{tikzpicture}
+% Panel (a): Recall@1 Global (102 consultas) vs Ahorro MRL (%)
+\begin{scope}
+\draw[-stealth, thick, black!70] (0,0) -- (5.5,0);
+\draw[-stealth, thick, black!70] (0,0) -- (0,3.8) node[above=2pt, font=\scriptsize\bfseries] {\textit{Recall@1} global (\%)};
+
+\foreach \y/\lab in {0.0/70\%, 0.84/73\%, 1.68/76\%, 2.52/79\%, 3.36/82\%} {
+    \draw[gray!25, thin] (0,\y) -- (5.2,\y);
+    \node[left=2pt, font=\tiny] at (0,\y) {\lab};
+}
+\foreach \x/\lab in {0.0/0\%, 1.625/25\%, 3.25/50\%, 4.875/75\%} {
+    \draw[gray!30, thin] (\x,0) -- (\x,3.36);
+    \node[below=2pt, font=\tiny] at (\x,0) {\lab};
+}
+\node[below=14pt, font=\scriptsize\bfseries] at (2.6,0) {Ahorro de almacenamiento (\%)};
+
+% Curva Gemini
+\draw[very thick, teal!75!black] (0.000,2.635) -- (3.250,2.360) -- (4.875,2.360);
+\foreach \x/\y in {0.000/2.635, 3.250/2.360, 4.875/2.360} {
+    \fill[teal!75!black] (\x,\y) circle (2.2pt);
+}
+\node[above right=1pt and 2pt, font=\tiny\bfseries, teal!75!black] at (0.0,2.635) {79,4\% (3.072d)};
+\node[above=3pt, font=\tiny\bfseries, teal!75!black] at (4.65,2.360) {78,4\% (768d)};
+
+% Curva Qwen3-VL-2B
+\draw[very thick, orange!85!black] (0.000,1.812) -- (1.625,1.812) -- (4.062,1.812);
+\foreach \x/\y in {0.000/1.812, 1.625/1.812, 4.062/1.812} {
+    \node[fill=orange!85!black, minimum size=4pt, inner sep=0pt] at (\x,\y) {};
+}
+\node[above right=2pt and 2pt, font=\tiny\bfseries, orange!80!black] at (0.0,1.812) {76,5\% (estable hasta 768d)};
+
+% Curva Gemma 2
+\draw[very thick, purple!75!black] (0.000,1.263) -- (2.164,1.263) -- (4.336,0.988);
+\foreach \x/\y in {0.000/1.263, 2.164/1.263, 4.336/0.988} {
+    \node[regular polygon, regular polygon sides=3, fill=purple!75!black, minimum size=4.6pt, inner sep=0pt] at (\x,\y) {};
+}
+\node[below right=1pt and 2pt, font=\tiny\bfseries, purple!75!black] at (0.0,1.263) {74,5\% (768d / 512d)};
+\node[below=3pt, font=\tiny\bfseries, purple!75!black] at (4.336,0.988) {73,5\% (256d)};
+
+\node[font=\footnotesize\bfseries, align=center] at (2.6,4.75) {(a) Consultas literales globales\\[-1pt]{\scriptsize\normalfont(102 consultas en Etapa 1)}};
+\end{scope}
+
+% Panel (b): MT Interval Recall Etapa 1 (20 consultas) vs Ahorro MRL (%)
+\begin{scope}[xshift=7.7cm]
+\draw[-stealth, thick, black!70] (0,0) -- (5.5,0);
+\draw[-stealth, thick, black!70] (0,0) -- (0,3.8) node[above=2pt, font=\scriptsize\bfseries] {\textit{Interval Recall} (\%)};
+
+\foreach \y/\lab in {0.0/75\%, 0.84/77{,}5\%, 1.68/80\%, 2.52/82{,}5\%, 3.36/85\%} {
+    \draw[gray!25, thin] (0,\y) -- (5.2,\y);
+    \node[left=2pt, font=\tiny] at (0,\y) {\lab};
+}
+\foreach \x/\lab in {0.0/0\%, 1.625/25\%, 3.25/50\%, 4.875/75\%} {
+    \draw[gray!30, thin] (\x,0) -- (\x,3.36);
+    \node[below=2pt, font=\tiny] at (\x,0) {\lab};
+}
+\node[below=14pt, font=\scriptsize\bfseries] at (2.6,0) {Ahorro de almacenamiento (\%)};
+
+% Curva Gemini
+\draw[very thick, teal!75!black] (0.000,1.730) -- (3.250,1.522) -- (4.875,2.033);
+\foreach \x/\y in {0.000/1.730, 3.250/1.522, 4.875/2.033} {
+    \fill[teal!75!black] (\x,\y) circle (2.2pt);
+}
+\node[above=3pt, font=\tiny\bfseries, teal!75!black] at (4.70,2.033) {81,1\%};
+
+% Curva Qwen3-VL-2B
+\draw[very thick, orange!85!black] (0.000,1.052) -- (1.625,1.784) -- (4.062,0.706);
+\foreach \x/\y in {0.000/1.052, 1.625/1.784, 4.062/0.706} {
+    \node[fill=orange!85!black, minimum size=4pt, inner sep=0pt] at (\x,\y) {};
+}
+\node[below=3pt, font=\tiny\bfseries, orange!80!black] at (4.062,0.706) {77,1\%};
+\node[font=\tiny\bfseries, orange!80!black] (qmid) at (2.00,1.12) {80,3\% (1.536d)};
+\draw[orange!75!black, very thin] (1.625,1.784) -- (qmid.north);
+
+% Curva Gemma 2
+\draw[very thick, purple!75!black] (0.000,1.932) -- (2.164,2.382) -- (4.336,1.683);
+\foreach \x/\y in {0.000/1.932, 2.164/2.382, 4.336/1.683} {
+    \node[regular polygon, regular polygon sides=3, fill=purple!75!black, minimum size=4.6pt, inner sep=0pt] at (\x,\y) {};
+}
+\node[above=3pt, font=\tiny\bfseries, purple!75!black] at (2.164,2.382) {82,1\% (512d)};
+\node[above right=2pt and 1pt, font=\tiny\bfseries, purple!75!black] at (0.0,1.932) {80,8\%};
+
+\node[font=\footnotesize\bfseries, align=center] at (2.6,4.75) {(b) Cobertura multi-objetivo\\[-1pt]{\scriptsize\normalfont(20 consultas en Etapa 1)}};
+\end{scope}
+
+% Leyenda compartida
+\begin{scope}[yshift=-1.25cm, xshift=1.8cm]
+\draw[very thick, teal!75!black] (0.0,0.1) -- (0.5,0.1);
+\fill[teal!75!black] (0.25,0.1) circle (2.2pt);
+\node[right=3pt, font=\scriptsize] at (0.5,0.1) {Gemini Embedding 2};
+
+\draw[very thick, orange!85!black] (4.0,0.1) -- (4.5,0.1);
+\node[fill=orange!85!black, minimum size=4pt, inner sep=0pt] at (4.25,0.1) {};
+\node[right=3pt, font=\scriptsize] at (4.5,0.1) {Qwen3-VL-2B};
+
+\draw[very thick, purple!75!black] (7.5,0.1) -- (8.0,0.1);
+\node[regular polygon, regular polygon sides=3, fill=purple!75!black, minimum size=4.6pt, inner sep=0pt] at (7.75,0.1) {};
+\node[right=3pt, font=\scriptsize] at (8.0,0.1) {EmbeddingGemma 2};
+\end{scope}
+\end{tikzpicture}
+\end{adjustbox}
+\caption[Curvas globales de compresión MRL en los tres motores]{Estabilidad de la precisión al reducir dimensiones mediante MRL en Gemini, Qwen3-VL-2B y EmbeddingGemma 2.}
+\label{fig:backends_curvas_mrl}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=0.86\linewidth}
+\begin{tikzpicture}
+% Panel (a): Latencia consulta mediana (ms) vs Coste indexacion (s/chunk)
+\begin{scope}
+\draw[-stealth, thick, black!70] (0,0) -- (5.5,0);
+\draw[-stealth, thick, black!70] (0,0) -- (0,3.8) node[above=2pt, font=\scriptsize\bfseries] {Indexación (s/chunk)};
+
+\foreach \y/\lab in {1.0/1{,}0, 2.0/2{,}0, 3.0/3{,}0} {
+    \draw[gray!25, thin] (0,\y) -- (5.3,\y);
+    \node[left=2pt, font=\tiny] at (0,\y) {\lab};
+}
+\foreach \x/\lab in {1.0/100, 2.5/250, 4.0/400, 5.0/500} {
+    \draw[gray!25, thin] (\x,0) -- (\x,3.5);
+    \node[below=2pt, font=\tiny] at (\x,0) {\lab};
+}
+\node[below=14pt, font=\scriptsize\bfseries] at (2.7,0) {Mediana por consulta (ms)};
+
+\fill[green!12, rounded corners=3pt] (0.05,0.05) rectangle (1.45,1.95);
+\node[font=\tiny\itshape, green!50!black] at (0.75,0.30) {Zona local rápida};
+
+% Gemma2
+\node[regular polygon, regular polygon sides=3, fill=purple!75!black, minimum size=5pt, inner sep=0pt] at (0.299,3.021) {};
+\node[regular polygon, regular polygon sides=3, draw=purple!75!black, fill=white, thick, minimum size=5pt, inner sep=0pt] at (0.302,2.994) {};
+\node[right=4pt, font=\tiny\bfseries, purple!75!black, align=left] at (0.35,3.05) {EmbeddingGemma 2\\(30\,ms, 3,0\,s/chunk)};
+
+% Qwen
+\node[fill=orange!85!black, minimum size=4.5pt, inner sep=0pt] at (0.977,1.734) {};
+\node[draw=orange!85!black, fill=white, thick, minimum size=4.5pt, inner sep=0pt] at (0.909,1.537) {};
+\node[right=4pt, font=\tiny\bfseries, orange!80!black, align=left] at (1.05,1.65) {Qwen3-VL-2B\\(91-98\,ms, 1,5-1,7\,s/chunk)};
+
+% Gemini
+\fill[teal!75!black] (4.813,2.772) circle (2.4pt);
+\draw[teal!75!black, fill=white, thick] (4.642,2.282) circle (2.4pt);
+\node[left=4pt, font=\tiny\bfseries, teal!75!black, align=right] at (4.60,2.55) {Gemini (nube)\\(464-481\,ms, 2,3-2,8\,s/chunk)};
+
+\node[font=\footnotesize\bfseries, align=center] at (2.7,4.75) {(a) Latencia de consulta vs. indexación\\[-1pt]{\scriptsize\normalfont(Relleno: Python; hueco: animales)}};
+\end{scope}
+
+% Panel (b): Pico de Memoria CPU vs GPU Metal
+\begin{scope}[xshift=7.8cm]
+\draw[-stealth, thick, black!70] (0,0) -- (5.5,0);
+\draw[-stealth, thick, black!70] (0,0) -- (0,3.8) node[above=2pt, font=\scriptsize\bfseries] {Memoria pico (MB)};
+
+\foreach \y/\lab in {1.0/1.500, 2.0/3.000, 3.0/4.500} {
+    \draw[gray!25, thin] (0,\y) -- (5.3,\y);
+    \node[left=2pt, font=\tiny] at (0,\y) {\lab};
+}
+
+% Gemini (x=0.85)
+\fill[blue!70!black] (0.43,0) rectangle (0.83,0.272);
+\fill[magenta!75!black] (0.87,0) rectangle (1.27,0.020);
+\node[above=1pt, font=\tiny\bfseries, blue!70!black] at (0.63,0.272) {408};
+\node[above=1pt, font=\tiny, magenta!75!black] at (1.07,0.03) {0};
+
+% Qwen (x=2.60)
+\fill[blue!70!black] (2.18,0) rectangle (2.58,1.363);
+\fill[magenta!75!black] (2.62,0) rectangle (3.02,3.158);
+\node[above=1pt, font=\tiny\bfseries, blue!70!black] at (2.34,1.363) {2.045};
+\node[above=1pt, font=\tiny\bfseries, magenta!75!black] at (2.82,3.158) {4.737};
+
+% Gemma2 (x=4.35)
+\fill[blue!70!black] (3.93,0) rectangle (4.33,1.908);
+\fill[magenta!75!black] (4.37,0) rectangle (4.77,1.715);
+\node[above=1pt, font=\tiny\bfseries, blue!70!black] at (4.10,1.908) {2.861};
+\node[above=1pt, font=\tiny\bfseries, magenta!75!black] at (4.60,1.715) {2.572};
+
+\node[below=3pt, font=\scriptsize\bfseries] at (0.85,0) {Gemini};
+\node[below=3pt, font=\scriptsize\bfseries] at (2.60,0) {Qwen3-VL-2B};
+\node[below=3pt, font=\scriptsize\bfseries] at (4.35,0) {Gemma 2};
+
+% Leyenda b
+\fill[blue!70!black]    (-0.20,-0.85) rectangle (0.10,-0.65);
+\node[right=2pt, font=\tiny] at (0.10,-0.75) {Memoria proceso (media)};
+\fill[magenta!75!black] (3.25,-0.85) rectangle (3.55,-0.65);
+\node[right=2pt, font=\tiny] at (3.55,-0.75) {GPU Metal};
+
+\node[font=\footnotesize\bfseries, align=center] at (2.65,4.75) {(b) Consumo máximo de memoria\\[-1pt]{\scriptsize\normalfont(Media entre ambos vídeos en 16\,GB)}};
+\end{scope}
+\end{tikzpicture}
+\end{adjustbox}
+\caption[Latencia y consumo de memoria en Apple Silicon M3]{Comparación de tiempos de indexación, latencia de consulta y memoria consumida entre la nube y los dos motores locales.}
+\label{fig:backends_tradeoff_latencia_memoria}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4.0pt}
+\caption[Comparativa resumida entre Gemini y los modelos locales]{Resumen de precisión, tiempos y consumo de memoria de los tres motores en su dimensión nativa.}
+\label{tab:resumen_cloud_vs_local}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{lccccccc}
+\toprule
+\textbf{Motor (dimensión)} & \textbf{Python \textit{R@1}} & \textbf{Animales \textit{R@1}} & \textbf{Global \textit{R@1}} & \textbf{MRR global} & \textbf{Indexación/vídeo} & \textbf{Consulta} & \textbf{GPU Metal} \\
+\midrule
+Gemini (3.072d, nube) & \textbf{85,7\%} & 71,7\% & \textbf{79,4\%} & \textbf{0,869} & 187-227\,s & 464-481\,ms & 0\,GB \\
+Qwen3-VL-2B (2.048d, local) & 75,0\% & \textbf{78,3\%} & 76,5\% & 0,846 & \textbf{126-142\,s} & 91-98\,ms & 4,7\,GB \\
+EmbeddingGemma 2 (768d, local) & 76,8\% & 71,7\% & 74,5\% & 0,839 & 245-248\,s & \textbf{30\,ms} & \textbf{2,6\,GB} \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+Los datos muestran una especialización clara según el tipo de contenido. En el tutorial hablado, la API de Google mantiene casi diez puntos de ventaja en primera posición, pero en el documental puramente visual el modelo local de dos mil millones de parámetros lo supera con un 78,3\% de \textit{Recall@1}. En el conjunto de las 102 consultas literales, las diferencias globales frente a la nube no son estadísticamente significativas ni con Qwen3-VL-2B ($p = 0,2915$) ni con EmbeddingGemma 2 ($p = 0,2333$), lo que demuestra que los modelos locales compiten al mismo nivel sin enviar datos fuera del equipo.
+
+Al comprimir con MRL, Qwen3-VL-2B conserva exactamente la misma precisión desde 2.048 hasta 768 dimensiones, y EmbeddingGemma 2 alcanza en 512 dimensiones el mejor resultado multi-objetivo global (82,1\%) y sigue funcionando en 256 dimensiones con solo 1\,KB por fragmento. Además, al evitar el viaje por red, los modelos locales responden entre cinco y dieciséis veces más rápido que la nube, destacando EmbeddingGemma 2 con consultas en unos 30 milisegundos y casi la mitad de memoria gráfica que Qwen3-VL-2B.
+
+El Cuadro~\ref{tab:resumen_cloud_vs_local} y la Figura~\ref{fig:backends_tradeoff_latencia_memoria} muestran un contraste llamativo: \textit{EmbeddingGemma 2} (740 millones de parámetros) busca texto tres veces más rápido que \textit{Qwen3-VL-2B} (alrededor de 30\,ms frente a 91-98\,ms), pero indexa cada vídeo casi al doble de tiempo (245-248\,s frente a 126-142\,s). En una consulta textual solo ejecuta su rama lingüística ligera de unos 270 millones de parámetros sin pasar por el módulo visual; al indexar los tres fotogramas de cada fragmento, su codificador de imagen procesa cada bloque más despacio que el de \textit{Qwen3-VL-2B}.
+
+Desde la perspectiva de uso real, el tiempo completo de extremo a extremo mantiene una experiencia interactiva. Durante la ingesta de un vídeo de cuatro minutos, la segmentación visual con recorte adaptativo tarda unos 6 segundos y la transcripción local de voz con Whisper añade unos 12 segundos antes de vectorizar los fragmentos. En el momento de la consulta, a la latencia de la primera etapa (alrededor de 30\,ms con el modelo local más ligero o unos 0,5\,s en la nube) se suman aproximadamente 1,4 segundos adicionales cuando está activa la verificación bimodal de segunda etapa, ofreciendo resultados justificados en menos de dos segundos.
+
+En función de estas cifras, cada motor encaja mejor en un escenario de uso concreto:
+
+\begin{itemize}[leftmargin=*, itemsep=2pt, topsep=2pt]
+    \item \textbf{Gemini Embedding 2 (768 dimensiones):} opción recomendada cuando no se dispone de GPU local o predominan vídeos técnicos con voz alineada, manteniendo un uso mínimo de memoria en el equipo cliente.
+    \item \textbf{Qwen3-VL-Embedding-2B (1.536 o 768 dimensiones):} alternativa idónea cuando se exige privacidad total en local, se trabaja con metraje visual \textit{B-roll} o se busca la indexación de vídeo más rápida sin límites de cuota.
+    \item \textbf{EmbeddingGemma 2 (512 o 256 dimensiones):} mejor opción para equipos con memoria ajustada que priorizan respuestas instantáneas (en torno a 30\,ms), búsquedas multi-objetivo e índices muy ligeros.
+\end{itemize}

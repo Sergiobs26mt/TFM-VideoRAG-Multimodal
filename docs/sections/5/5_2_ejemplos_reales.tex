@@ -1,0 +1,127 @@
+\subsection{Ejemplos reales paso a paso}
+\label{subsec:ejemplos_reales}
+
+Más allá de las cifras globales, observar tres consultas concretas del conjunto de pruebas ayuda a entender cómo interactúan la imagen, la transcripción de voz y el verificador bimodal.
+
+\subsubsection{Caso 1: «Bucles while» en el tutorial de Python}
+
+Al buscar el fragmento donde se explica el bucle \texttt{while} (alrededor del minuto 03:51), el sistema sin audio se guía solo por la apariencia visual del editor de código. Como todas las lecciones usan el mismo fondo oscuro de Visual Studio Code, la portada inicial de «Bucles» y varios planos anteriores de \texttt{if/else} ocupan los primeros puestos y relegan el fragmento correcto al puesto número 7, fuera de los cinco resultados mostrados al usuario.
+
+Cuando se activa la fusión temprana de imagen y voz, la similitud del fragmento buscado sube y lo coloca directamente en primer lugar. Lo llamativo de este caso es que Whisper, configurado en español, transcribe la palabra inglesa \textit{while} de forma errónea como «Guile». Pese a ese fallo fonético, el verificador bimodal cruza la frase hablada («establecer una condición para que se ejecute de manera indefinida mientras esta se cumpla») con el código \texttt{while index < 5:} visible en el fotograma y valida el fragmento con la máxima nota, mientras descarta el bucle \texttt{for} anterior aunque comparta exactamente el mismo aspecto visual. Las Figuras~\ref{fig:caso_bucles_while} y~\ref{fig:promocion_bucles_while_bimodal} muestran ambos fotogramas reales y el cambio completo de orden.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.47\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/reales/caso_while_objetivo.jpg}
+    \caption{Escena objetivo con el código \texttt{while index < 5:}}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.47\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/reales/caso_while_descartado_for.jpg}
+    \caption{Escena vecina descartada sobre el bucle \texttt{for}}
+\end{subfigure}
+\caption[Fotogramas reales del caso Bucles while frente a for]{Comparación visual entre el fragmento válido del bucle \texttt{while} y el plano previo del bucle \texttt{for} descartado por el verificador.}
+\label{fig:caso_bucles_while}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\linewidth}
+\begin{tikzpicture}[
+    oldbox/.style={rectangle, draw=red!80!black, fill=red!6, thick, text width=6.4cm, minimum height=2.25cm, align=left, font=\scriptsize, rounded corners=3pt},
+    newbox/.style={rectangle, draw=blue!80!black, fill=blue!6, thick, text width=6.4cm, minimum height=2.25cm, align=left, font=\scriptsize, rounded corners=3pt},
+    judgebox/.style={rectangle, draw=green!60!black, fill=green!8, very thick, text width=15.0cm, minimum height=2.0cm, align=left, font=\scriptsize, rounded corners=3pt},
+    arrow/.style={-stealth, very thick, draw=black!80}
+]
+\node[oldbox] (vis) at (-4.4, 1.85) {
+    \textbf{Etapa 1: Solo visual (sin audio)}\\[4pt]
+    $\bullet$ \#1 Portada «Bucles» (similitud 0,432)\\
+    $\bullet$ \#2 a \#5 Planos de \texttt{if/else} y transiciones\\
+    \textcolor{red!80!black}{$\times$ \textbf{\#7 Código \texttt{while} (03:51):} similitud 0,389}\\
+    \textcolor{red!80!black}{(Queda fuera de los 5 primeros resultados)}
+};
+
+\node[newbox] (aud) at (4.4, 1.85) {
+    \textbf{Etapa 1: Fusión temprana (imagen + voz)}\\[4pt]
+    \textcolor{green!50!black}{\textbf{\#1 Fragmento 55 (03:52 a 03:58):} 0,496}\\
+    \textcolor{green!50!black}{\textbf{\#2 Fragmento 54 (03:44 a 03:52):} 0,491}\\
+    $\bullet$ \#3 Fragmento 52 (introducción): 0,488\\
+    $\bullet$ \#4 Fragmento 53 (bucle \texttt{for}): 0,449
+};
+
+\node[judgebox] (judge) at (0, -0.9) {
+    \textbf{Etapa 2: Verificador bimodal (fotogramas + transcripción alineada)}\\[4pt]
+    \textbf{1. Tolerancia al error fonético:} Whisper transcribe «Guile» en lugar de \textit{while}, pero el verificador cruza la explicación hablada con el código en pantalla y valida el fragmento (1,00 y 0,90).\\[2pt]
+    \textbf{2. Separación entre \texttt{for} y \texttt{while}:} detecta «Podemos usar un for...» en el audio del fragmento 53 y lo descarta (0,00) aunque el editor visual sea idéntico.
+};
+
+\draw[arrow, blue!80!black] (vis.east) -- node[above=2pt, font=\scriptsize\bfseries, text=blue!85!black] {+0,106} node[below=2pt, font=\tiny\bfseries, text=blue!85!black] {Similitud} (aud.west);
+\draw[arrow, green!60!black] (aud.south) -- (judge.north -| aud.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption[Promoción del fragmento objetivo en Bucles while]{Efecto de la fusión de voz y el verificador bimodal para rescatar el bucle \texttt{while} y descartar el bucle \texttt{for}.}
+\label{fig:promocion_bucles_while_bimodal}
+\end{figure}
+
+\subsubsection{Caso 2: «Diccionarios» y el cambio de rótulo en pantalla}
+
+En la explicación sobre diccionarios en Python ocurre el problema contrario: el ponente aparece hablando en primer plano y hacia el final del bloque cambia el rótulo grande sobreimpreso de \texttt{dict} a «Variables», como recoge la Figura~\ref{fig:caso_diccionarios}. Al probar el sistema sin audio, ese rótulo de transición confunde al verificador visual, que descarta por completo el tramo final de la explicación (nota 0,0). Al incorporar la transcripción de Whisper («utilizan la palabra reservada dict... clave valor separadas por dos puntos»), el modelo confirma que el fragmento sigue hablando de diccionarios y lo rescata con una puntuación de 0,90, manteniendo descartados los bloques previos dedicados a listas y conjuntos.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.37\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/reales/caso_dict_principal.jpg}
+\caption{\footnotesize Plano principal con el rótulo y ejemplo de \texttt{dict}}
+\end{subfigure}
+\hspace{0.03\linewidth}
+\begin{subfigure}[b]{0.37\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/reales/caso_dict_variables.jpg}
+\caption{\footnotesize Rótulo de transición «Variables» que despista sin audio}
+\end{subfigure}
+\caption[Fotogramas reales del caso Diccionarios y cambio de rótulo]{Escena de diccionarios en el tutorial y rótulo de transición rescatado gracias a la transcripción alineada.}
+\label{fig:caso_diccionarios}
+\end{figure}
+
+\subsubsection{Caso 3: «Felinos» en el documental \textit{B-roll}}
+
+En el documental de animales, buscar una categoría visual amplia como «Felinos» pone de manifiesto cuándo el audio puede estorbar. Con la voz activada, el sistema encontraba solo uno de los cuatro felinos del vídeo entre los diez mejores candidatos (el gato atigrado de la Figura~\ref{fig:caso_felinos}a), porque mientras aparecen el león o la leona (Figura~\ref{fig:caso_felinos}b) el narrador está recitando una introducción general sobre el reino animal. Esas frases genéricas atraían además escenas repetidas de cebras y glóbulos rojos que acaparaban seis de las diez plazas disponibles para la segunda etapa.
+
+Para corregirlo se aplicaron dos medidas prácticas. Primero, la limpieza automática de fragmentos consecutivos que repiten exactamente la misma frase colapsó los planos repetidos y liberó cuatro huecos en la lista de candidatos. Segundo, al desactivar el audio desde la interfaz para búsquedas puramente visuales en metraje \textit{B-roll}, desapareció el desvío de la locución y entraron tres de los cuatro felinos entre los seis primeros resultados (un 75\% frente al 25\% inicial). El Cuadro~\ref{tab:resumen_tres_casos} sintetiza el antes y el después de los tres casos.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.35\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/reales/caso_felinos_gato.jpg}
+\caption{\footnotesize Gato atigrado recuperado en primer lugar con audio}
+\end{subfigure}
+\hspace{0.03\linewidth}
+\begin{subfigure}[b]{0.35\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/reales/caso_felinos_leona.jpg}
+\caption{\footnotesize Leona con collar rescatada al desactivar el audio}
+\end{subfigure}
+\caption[Fotogramas reales del caso Felinos en documental B-roll]{Dos de los cuatro felinos del documental cuya recuperación depende de si la voz en off desvía la búsqueda.}
+\label{fig:caso_felinos}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4.5pt}
+\caption[Comparativa antes y después en los tres casos reales]{Resumen del efecto de la voz alineada, el verificador bimodal y el conmutador de audio en los casos analizados.}
+\label{tab:resumen_tres_casos}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{2.9cm} >{\raggedright\arraybackslash}p{4.5cm} >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Caso real} & \textbf{Situación inicial} & \textbf{Resultado con la mejora aplicada} \\
+\midrule
+«Bucles while» & Puesto \#7 solo con imagen; queda fuera de los 5 primeros resultados. & Sube al puesto \#1 con audio; el verificador supera el error «Guile» y descarta el bucle \texttt{for}. \\
+«Diccionarios» & Tramo final descartado (0,0) por aparecer el rótulo «Variables». & Rescatado con nota 0,90 gracias a la explicación oral sobre clave y valor. \\
+«Felinos» & Solo 1 de 4 felinos en el Top-10 (25\%) por planos repetidos y voz genérica. & La limpieza de duplicados libera 4 plazas y desactivar el audio sube la captura a 3 de 4 (75\%). \\
+\bottomrule
+\end{tabularx}
+\end{table}

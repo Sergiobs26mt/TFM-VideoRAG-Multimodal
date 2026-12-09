@@ -1,0 +1,88 @@
+\subsection{Fragmentación de vídeo (\textit{chunking}), audio y evaluación}
+\label{subsec:chunking_audio_evaluacion}
+
+El modo en que se trocea el vídeo antes de generar los vectores determina en gran medida la calidad de cualquier sistema de búsqueda \cite{adaptive_chunking2026}. Dividir el archivo en ventanas de duración fija, por ejemplo cada diez segundos, resulta sencillo de programar, pero corta frases habladas a la mitad y mete escenas diferentes dentro del mismo vector \cite{mixpeek_chunking, video_rac2025}.
+
+\subsubsection{Fragmentación adaptativa, SSIM visual, fotogramas clave y Whisper}
+
+Para respetar la estructura real de la grabación, las metodologías actuales aplican un \textit{chunking} adaptativo basado en detección de cambios de escena \cite{video_rac2025, mixpeek_chunking}. Una técnica habitual consiste en comparar cada fotograma con el anterior mediante el índice de similitud estructural (\textbf{SSIM}), que evalúa de forma conjunta cambios de brillo, contraste y estructura visual entre imágenes consecutivas \cite{wang2004ssim}. Cuando el parecido cae por debajo de un umbral, se abre un nuevo fragmento. En grabaciones casi estáticas, como presentaciones con diapositivas o tutoriales de código, se añade un tope máximo de segundos para impedir bloques demasiado largos. La Figura~\ref{fig:particion_fija_vs_adaptativa} contrasta ambos enfoques.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=0.85\linewidth}
+\begin{tikzpicture}
+% (a) Estructura real
+\node[font=\scriptsize\bfseries, anchor=west] at (0, 4.10) {(a) Escenas reales del vídeo};
+\draw[fill=blue!10, draw=blue!75!black, thick, rounded corners=2pt] (0, 3.05) rectangle (4.2, 3.80);
+\node[align=center, font=\scriptsize, blue!90!black] at (2.1, 3.425) {Escena 1 (0-7\,s): Introducción};
+\draw[fill=teal!10, draw=teal!75!black, thick, rounded corners=2pt] (4.2, 3.05) rectangle (10.8, 3.80);
+\node[align=center, font=\scriptsize, teal!90!black] at (7.5, 3.425) {Escena 2 (7-18\,s): Explicación del código};
+\draw[fill=purple!10, draw=purple!75!black, thick, rounded corners=2pt] (10.8, 3.05) rectangle (15.0, 3.80);
+\node[align=center, font=\scriptsize, purple!90!black] at (12.9, 3.425) {Escena 3 (18-25\,s): Cierre};
+
+% (b) Particion fija
+\node[font=\scriptsize\bfseries, red!80!black, anchor=west] at (0, 2.50) {(b) Partición fija cada 10\,s (corta escenas y frases a la mitad)};
+\draw[fill=red!8, draw=red!75!black, thick, dashed] (0, 1.45) rectangle (6.0, 2.20);
+\node[align=center, font=\scriptsize, red!85!black] at (3.0, 1.825) {Bloque 1 (0-10\,s): mezcla intro + código};
+\draw[fill=red!8, draw=red!75!black, thick, dashed] (6.0, 1.45) rectangle (12.0, 2.20);
+\node[align=center, font=\scriptsize, red!85!black] at (9.0, 1.825) {Bloque 2 (10-20\,s): corta código + cierre};
+\draw[fill=red!8, draw=red!75!black, thick, dashed] (12.0, 1.45) rectangle (15.0, 2.20);
+\node[align=center, font=\scriptsize, red!85!black] at (13.5, 1.825) {Bloque 3 (20-25\,s)};
+\draw[very thick, red!85!black, dashed] (6.0, 1.32) -- (6.0, 2.38);
+\draw[very thick, red!85!black, dashed] (12.0, 1.32) -- (12.0, 2.38);
+
+% (c) Fragmentacion adaptativa
+\node[font=\scriptsize\bfseries, green!50!black, anchor=west] at (0, 0.90) {(c) Fragmentación adaptativa por cambio de escena (respeta cada unidad completa)};
+\draw[fill=green!12, draw=green!60!black, very thick, rounded corners=2pt] (0, -0.15) rectangle (4.2, 0.60);
+\node[align=center, font=\scriptsize\bfseries, green!50!black] at (2.1, 0.225) {\textit{Chunk} 1 (0-7\,s) intacto};
+\draw[fill=green!12, draw=green!60!black, very thick, rounded corners=2pt] (4.2, -0.15) rectangle (10.8, 0.60);
+\node[align=center, font=\scriptsize\bfseries, green!50!black] at (7.5, 0.225) {\textit{Chunk} 2 (7-18\,s) intacto};
+\draw[fill=green!12, draw=green!60!black, very thick, rounded corners=2pt] (10.8, -0.15) rectangle (15.0, 0.60);
+\node[align=center, font=\scriptsize\bfseries, green!50!black] at (12.9, 0.225) {\textit{Chunk} 3 (18-25\,s) intacto};
+
+% Eje temporal
+\draw[-stealth, thick, black!75] (0, -0.55) -- (15.4, -0.55) node[right, font=\scriptsize\bfseries] {$t$};
+\foreach \x/\l in {0/0s, 4.2/7s, 6.0/10s, 10.8/18s, 12.0/20s, 15.0/25s} {
+    \draw[black!70, thick] (\x, -0.65) -- (\x, -0.45) node[below=3pt, font=\tiny\bfseries] {\l};
+}
+\end{tikzpicture}
+\end{adjustbox}
+\caption[Comparativa entre partición fija y fragmentación adaptativa]{Diferencia entre cortar el vídeo a intervalos rígidos y adaptar los límites a los cambios reales de escena.}
+\label{fig:particion_fija_vs_adaptativa}
+\end{figure}
+
+La Figura~\ref{fig:ejemplo_ssim_real} ilustra este mecanismo sobre fotogramas reales extraídos de uno de los vídeos de prueba. Entre los instantes $t = 29{,}0\,\text{s}$ y $t = 29{,}5\,\text{s}$ la escena muestra el mismo primer plano de un camaleón con ligeros desplazamientos del ojo, por lo que el índice alcanza $\text{SSIM} = 0{,}958$ y ambos fotogramas permanecen unidos en el mismo bloque. Medio segundo después, en $t = 30{,}0\,\text{s}$, la realización cambia bruscamente hacia una manada de ciervos sobre la nieve: la similitud estructural cae en picado hasta $\text{SSIM} = 0{,}177$ (muy por debajo del umbral de corte de $0{,}50$) y el sistema cierra de inmediato el fragmento anterior para iniciar uno nuevo sin mezclar animales distintos.
+
+\begin{figure}[htbp]
+\centering
+\captionsetup[subfigure]{font=scriptsize}
+\begin{subfigure}[b]{0.25\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/reales/ssim_ejemplo_1.jpg}
+    \caption{$t = 29{,}0\,\text{s}$ (Escena A)}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.25\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/reales/ssim_ejemplo_2.jpg}
+    \caption{$t = 29{,}5\,\text{s}$ ($\text{SSIM}=0{,}958$)}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.25\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/reales/ssim_ejemplo_3.jpg}
+    \caption{$t = 30{,}0\,\text{s}$ ($\text{SSIM}=0{,}177$)}
+\end{subfigure}
+\caption[Ejemplo real de corte de escena mediante índice SSIM]{Continuidad visual en la misma escena ($\text{SSIM}=0{,}958$) frente al desplome tras un cambio de plano ($\text{SSIM}=0{,}177$).}
+\label{fig:ejemplo_ssim_real}
+\end{figure}
+
+Una vez delimitado cada plano, subir el clip de vídeo completo resulta ineficiente porque la mayoría de los fotogramas consecutivos son casi idénticos entre sí. Por ejemplo, en un enfoque de ventana fija como \textit{SentrySearch} (bloques de 30 segundos con 5 segundos de solapamiento procesados a 1 fotograma por segundo), indexar una hora de vídeo genera 144 bloques y obliga a procesar y facturar alrededor de 4.315 fotogramas, ya que los tramos solapados se envían por duplicado; a la tarifa estándar de vídeo de la API de Gemini (1 fotograma por segundo), ese volumen ronda los 3,41 dólares por hora de vídeo \cite{sentrysearch2026}. Frente a ese coste, extraer únicamente tres fotogramas clave informativos por fragmento adaptativo reduce la carga para esos 144 bloques a $144 \times 3 = 432$ imágenes por hora, recortando cerca del 90\,\% del tráfico visual dentro de la cuota gratuita de la nube \cite{gemini_emb2_docs, video_rac2025}.
+
+En paralelo a la selección visual, la pista de audio aporta el contexto hablado mediante reconocimiento automático del habla local con \textbf{Whisper} \cite{radford2023whisper}. Whisper emplea una arquitectura \textit{encoder-decoder} entrenada con 680.000 horas de audio multilingüe: divide el sonido en ventanas deslizantes de 30 segundos, las transforma en espectrogramas y genera texto transcrito con marcas temporales exactas por frase. Su familia ofrece variantes desde ligeras como \textit{tiny} (39 millones de parámetros) o \textit{base} (74 millones, muy rápida en portátil) hasta \textit{small}, \textit{medium} o \textit{large} para servidor, combinables con detectores de actividad vocal como Silero VAD en vídeos con largos silencios \cite{whisperx_silero}.
+
+\subsubsection{Evaluación y \textit{benchmarks} de referencia}
+
+Para comprobar de forma objetiva si un sistema de recuperación funciona bien frente a un \textit{ground truth} anotado, la literatura emplea métricas clásicas de ordenación como \textit{Recall@K}, \textit{Precision@K}, \textit{MRR} y \textit{nDCG@K} (descritas en el Glosario), además de medir la capacidad de rechazar consultas sobre eventos inexistentes para evitar falsos positivos \cite{eval_mrag2025, qwen3_vl_emb2026}.
+
+A escala internacional, los modelos multimodales más recientes se comparan sobre grandes \textit{benchmarks} públicos: \textbf{MMEB-V2}, que reúne más de 78 conjuntos de datos de texto, imagen, vídeo y documentos, y \textbf{MVEB}, centrado en más de 180 tareas de recuperación entre pistas visuales y auditivas en vídeo \cite{qwen3_vl_emb2026}, junto con colecciones de larga duración como \textit{Video-MME} y \textit{LongVideoBench}.
